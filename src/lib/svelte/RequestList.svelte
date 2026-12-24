@@ -68,6 +68,8 @@
 	}
 	h2 {
 		font-size: var(--text-lg, 1.17rem);
+		/* A site's h2 colour is picked for big headings, and can fail contrast at this size. */
+		color: var(--theme-text, inherit);
 		margin: calc(var(--spacing-unit, 0.25rem) * 2) 0 0;
 	}
 	.list {
