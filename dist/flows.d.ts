@@ -1,0 +1,57 @@
+import { type OriginConfig, type Scope } from './scope.js';
+import { type AdminKind, type RequestDetail, type RequestSummary, type Status, type TimelineEvent } from './shared.js';
+import type { AuthedUser, RequestAuth, RequestStore } from './store.js';
+export type FlowConfig = OriginConfig & {
+    /** What admins call the site, e.g. `example.com`. Used in messages. */
+    siteName: string;
+    /** Other origins a request's preview link may point at, such as staging. */
+    linkOrigins?: string[];
+};
+export type Deps = {
+    store: RequestStore;
+    auth: Pick<RequestAuth, 'reject' | 'kingId'>;
+    config: FlowConfig;
+};
+/** Only a link to the site, a listed origin or a preview host reaches the page. */
+export declare function safePreviewUrl(url: string | null | undefined, config: FlowConfig): string | null;
+/** A preview always gets its own PR's requests, whatever `pr` asks. */
+export declare function listRequests({ store, config }: Deps, scope: Scope, query?: {
+    open?: boolean;
+    pr?: number;
+}): Promise<RequestSummary[]>;
+/** For the Request button's badge; on a preview it counts that PR's only. */
+export declare function waitingCount(deps: Deps, scope: Scope, user: AuthedUser): Promise<number>;
+export declare function getRequest({ store, auth, config }: Deps, scope: Scope, id: string): Promise<{
+    request: RequestDetail;
+    events: TimelineEvent[];
+}>;
+export declare function fileRequest(deps: Deps, scope: Scope, user: AuthedUser, input: {
+    text: string;
+    title?: string;
+    where?: string;
+    ui?: boolean;
+    files: File[];
+}): Promise<{
+    id: string;
+    title: string;
+}>;
+/**
+ * An admin's event. In order, so a failure leaves nothing half done:
+ * 1. check the origin (approve: the site only), the user, the scope and the move;
+ *    an approve must name the king's latest preview event, the one the admin saw;
+ * 2. check the files without writing anything;
+ * 3. move the status, only if it is still what step 1 read (else 409, nothing written);
+ * 4. upload the files and write the event. If that fails, the files are deleted
+ *    and the status is moved back (best effort, logged when it can't be).
+ */
+export declare function addAdminEvent(deps: Deps, scope: Scope, user: AuthedUser, id: string, input: {
+    kind: AdminKind;
+    text: string;
+    files: File[];
+    preview?: string;
+}): Promise<{
+    status: Status;
+}>;
+/** A request's file as a sandboxed response, or null (404). Only files on an
+ *  event; a preview gets only those of its own PR's request. */
+export declare function fetchFile({ store }: Deps, scope: Scope, fileId: string): Promise<Response | null>;

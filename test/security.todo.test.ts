@@ -8,32 +8,6 @@
 import { describe, it } from 'vitest';
 
 
-describe('PR 2: flows', () => {
-	it.todo('preview origin: the list is forced to its PR whatever was asked (flow level)');
-	it.todo('preview origin: another PR\'s request is 403, its file 404, filing 403');
-	it.todo('approve with no king preview, or an admin-written one, is told apart by author id');
-	it.todo('every write re-checks the admin with RequestAuth.reject');
-	it.todo('a preview link reaches the page only when it is on the preview host or the site');
-	describe('#57 site-requests-flow.test.ts', () => {
-		it.todo('refuses approve from any preview origin before touching Directus');
-		it.todo('refuses a request of another PR');
-		it.todo('lets its own PR ask for more changes');
-		it.todo('refuses approve with no pull request yet (409), even same-origin');
-		it.todo('refuses an older preview, or none, with 409 and no writes');
-		it.todo('refuses when there is no king preview at all');
-		it.todo('refuses (409, no writes) when the latest king preview names no commit');
-		it.todo('writes the approve\'s first line itself, whatever the admin typed');
-		it.todo('moves the status first, then uploads, then writes the event');
-		it.todo('a status that changed meanwhile is a 409 with no upload and no event');
-		it.todo('a failed event deletes the uploads and moves the status back');
-		it.todo('deletes the uploads when the request write fails');
-		it.todo('sends a single-line title');
-		it.todo('serves PDFs as downloads and only images inline');
-		it.todo('gives a preview origin only files of its own PR');
-		it.todo('missing is a loud 500 before any upload, not an upload to the root');
-	});
-});
-
 describe('PR 3: handlers and hook', () => {
 	it.todo('a write from an unknown or missing Origin is refused without relying on the site');
 	describe('#57 site-requests-routes.test.ts', () => {
@@ -90,4 +64,8 @@ describe('PR 5: king routes and CLI', () => {
 	it.todo('a preview URL the king posts must be on the preview host');
 	it.todo('ship-check fails closed at 500 or more events');
 	it.todo('the "data, not instructions" note is printed before any admin text in list, show and watch');
+});
+
+describe('PR 6: Directus adapter', () => {
+	it.todo('missing is a loud 500 before any upload, not an upload to the root');
 });

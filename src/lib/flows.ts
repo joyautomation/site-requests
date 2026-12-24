@@ -1,0 +1,250 @@
+/**
+ * What an admin can do, over the store and auth adapters. Every flow takes the
+ * call's Scope (scope.ts) and there is no default. The author of anything is the
+ * signed-in user, never a form field.
+ */
+import { commitOf } from './agent.js';
+import { RequestError } from './errors.js';
+import { checkFiles, fileHeaders, type CheckedFile } from './files.js';
+import { canApprove, canFile, canSee, previewPattern, type OriginConfig, type Scope } from './scope.js';
+import {
+	ADMIN_KINDS,
+	afterAdmin,
+	cleanWhere,
+	deriveTitle,
+	latestKingPreview,
+	MAX_TEXT,
+	MAX_TITLE,
+	oneLine,
+	type AdminKind,
+	type RequestDetail,
+	type RequestSummary,
+	type Status,
+	type TimelineEvent
+} from './shared.js';
+import type { AuthedUser, AuthorRef, RequestAuth, RequestStore, StoredEvent, StoredRequest } from './store.js';
+
+export type FlowConfig = OriginConfig & {
+	/** What admins call the site, e.g. `example.com`. Used in messages. */
+	siteName: string;
+	/** Other origins a request's preview link may point at, such as staging. */
+	linkOrigins?: string[];
+};
+
+export type Deps = { store: RequestStore; auth: Pick<RequestAuth, 'reject' | 'kingId'>; config: FlowConfig };
+
+const LIST_LIMIT = 200;
+
+function open(scope: Scope): asserts scope is Exclude<Scope, { kind: 'other' }> {
+	if (scope.kind === 'other') throw new RequestError(403, 'Requests from this origin are not allowed.');
+}
+
+/** Before every write: an admin (never the king), re-checked against the source of truth. */
+async function mayWrite({ auth }: Deps, user: AuthedUser): Promise<void> {
+	if (user.role !== 'admin' || user.id === (await auth.kingId()))
+		throw new RequestError(403, 'Only an admin can do that.');
+	const why = await auth.reject(user);
+	if (why !== null) throw new RequestError(403, why);
+}
+
+const authorRef = (u: AuthedUser): AuthorRef => ({ id: u.id, email: u.email, name: u.name });
+const who = (a: AuthorRef) => a.name || a.email || null;
+
+/** Only a link to the site, a listed origin or a preview host reaches the page. */
+export function safePreviewUrl(url: string | null | undefined, config: FlowConfig): string | null {
+	if (!url || /[\s\\]/.test(url)) return null;
+	const m = /^(https:\/\/[^/?#@]+)([/?#]|$)/.exec(url);
+	if (!m) return null;
+	const origin = m[1];
+	if (origin === config.mainOrigin || config.linkOrigins?.includes(origin)) return url;
+	return config.previewHost && previewPattern(config.previewHost).test(origin) ? url : null;
+}
+
+const summary = (r: StoredRequest, config: FlowConfig): RequestSummary => ({
+	id: r.id,
+	title: r.title,
+	status: r.status,
+	waiting_on: r.waiting_on,
+	date_created: r.date_created,
+	date_updated: r.date_updated,
+	author: who(r.author),
+	pr_number: r.pr_number,
+	preview_url: safePreviewUrl(r.preview_url, config)
+});
+
+const timeline = (e: StoredEvent, kingId: string): TimelineEvent => ({
+	id: e.id,
+	kind: e.kind,
+	body: e.body,
+	author: who(e.author),
+	king: e.author.id === kingId,
+	date_created: e.date_created,
+	files: e.files
+});
+
+/** A preview always gets its own PR's requests, whatever `pr` asks. */
+export async function listRequests(
+	{ store, config }: Deps,
+	scope: Scope,
+	query: { open?: boolean; pr?: number } = {}
+): Promise<RequestSummary[]> {
+	open(scope);
+	const pr = scope.kind === 'preview' ? scope.pr : query.pr;
+	const rows = await store.listRequests({ open: query.open, pr });
+	return rows.slice(0, LIST_LIMIT).map((r) => summary(r, config));
+}
+
+/** For the Request button's badge; on a preview it counts that PR's only. */
+export async function waitingCount(deps: Deps, scope: Scope, user: AuthedUser): Promise<number> {
+	open(scope);
+	await mayWrite(deps, user);
+	if (scope.kind === 'main') return deps.store.waitingCount();
+	return (await deps.store.listRequests({ pr: scope.pr, waitingOn: 'admin' })).length;
+}
+
+export async function getRequest(
+	{ store, auth, config }: Deps,
+	scope: Scope,
+	id: string
+): Promise<{ request: RequestDetail; events: TimelineEvent[] }> {
+	open(scope);
+	const found = await store.getRequest(id);
+	if (!found) throw new RequestError(404, 'No such request.');
+	if (!canSee(scope, found.request))
+		throw new RequestError(403, 'This preview can only see the request for its own pull request.');
+	const kingId = await auth.kingId();
+	const r = found.request;
+	return {
+		request: { ...summary(r, config), body: r.body, where: r.where, ui: r.ui },
+		events: found.events.map((e) => timeline(e, kingId))
+	};
+}
+
+/** Stores the uploads; if one fails, the earlier ones are deleted. */
+async function upload(store: RequestStore, files: CheckedFile[]): Promise<string[]> {
+	const ids: string[] = [];
+	try {
+		for (const f of files) ids.push(await store.putFile(f));
+	} catch (e) {
+		await discard(store, ids);
+		throw e;
+	}
+	return ids;
+}
+
+/** Best effort: an orphaned upload is logged, and the first error still goes up. */
+async function discard(store: RequestStore, ids: string[]): Promise<void> {
+	if (!ids.length) return;
+	try {
+		await store.deleteFiles(ids);
+	} catch (e) {
+		console.error(`[site-requests] Could not delete orphaned uploads ${ids.join(', ')}:`, e);
+	}
+}
+
+function checkText(raw: string): string {
+	const text = (raw ?? '').trim();
+	if (text.length > MAX_TEXT) throw new RequestError(400, `Up to ${MAX_TEXT} characters, please (${text.length} now).`);
+	return text;
+}
+
+export async function fileRequest(
+	deps: Deps,
+	scope: Scope,
+	user: AuthedUser,
+	input: { text: string; title?: string; where?: string; ui?: boolean; files: File[] }
+): Promise<{ id: string; title: string }> {
+	if (!canFile(scope))
+		throw new RequestError(403, `File new requests on ${deps.config.siteName}, not from a preview.`);
+	await mayWrite(deps, user);
+	const text = checkText(input.text);
+	const checked = await checkFiles(input.files);
+	// One line, always: the agent prints titles, and a newline could pass for its own output.
+	const title = oneLine(oneLine(input.title) || deriveTitle(text, checked.map((f) => f.name)), MAX_TITLE);
+	if (!title) throw new RequestError(400, 'Describe the change or attach a screenshot.');
+	const files = await upload(deps.store, checked);
+	try {
+		const { id } = await deps.store.createRequest(
+			{ title, body: text, where: cleanWhere(input.where) || null, ui: !!input.ui, brand: null },
+			{ body: text || null, author: authorRef(user), files }
+		);
+		return { id, title };
+	} catch (e) {
+		await discard(deps.store, files);
+		throw e;
+	}
+}
+
+/**
+ * An admin's event. In order, so a failure leaves nothing half done:
+ * 1. check the origin (approve: the site only), the user, the scope and the move;
+ *    an approve must name the king's latest preview event, the one the admin saw;
+ * 2. check the files without writing anything;
+ * 3. move the status, only if it is still what step 1 read (else 409, nothing written);
+ * 4. upload the files and write the event. If that fails, the files are deleted
+ *    and the status is moved back (best effort, logged when it can't be).
+ */
+export async function addAdminEvent(
+	deps: Deps,
+	scope: Scope,
+	user: AuthedUser,
+	id: string,
+	input: { kind: AdminKind; text: string; files: File[]; preview?: string }
+): Promise<{ status: Status }> {
+	open(scope);
+	if (!(ADMIN_KINDS as readonly string[]).includes(input.kind)) throw new RequestError(400, 'Unknown action.');
+	if (input.kind === 'approve' && !canApprove(scope))
+		throw new RequestError(403, `Send to production from ${deps.config.siteName}, not from a preview.`);
+	await mayWrite(deps, user);
+	const text = checkText(input.text);
+	if ((input.kind === 'comment' || input.kind === 'answer' || input.kind === 'more') && !text && !input.files.length)
+		throw new RequestError(400, 'Write something or attach a screenshot.');
+	const cur = await getRequest(deps, scope, id);
+	const was = { status: cur.request.status, waiting_on: cur.request.waiting_on };
+	const next = afterAdmin(input.kind, was.status);
+	if (!next) throw new RequestError(409, `That isn't possible while the request is ${was.status}.`);
+	let body = text;
+	if (input.kind === 'approve') {
+		if (cur.request.pr_number === null) throw new RequestError(409, 'There is no pull request to send yet.');
+		// Pinned to the preview the admin saw: its id, checked here and written by the
+		// server as the body's first line, which ship-check reads.
+		const latest = latestKingPreview(cur.events);
+		if (!latest) throw new RequestError(409, 'There is no preview to send yet.');
+		if (!commitOf(cur.events.find((e) => e.id === latest)?.body))
+			throw new RequestError(409, 'This preview does not say which commit it shows. Ask for a new preview.');
+		if ((input.preview ?? '') !== latest)
+			throw new RequestError(409, 'There is a newer preview. Reload the page and look at it before sending.');
+		body = text ? `Preview ${latest}\n${text}` : `Preview ${latest}`;
+	}
+	const checked = await checkFiles(input.files);
+	if (!(await deps.store.casStatus(id, was.status, next)))
+		throw new RequestError(409, 'Someone else changed this request just now. Reload and try again.');
+	let files: string[] = [];
+	try {
+		files = await upload(deps.store, checked);
+		await deps.store.appendEvent(id, { kind: input.kind, body: body || null, author: authorRef(user), files });
+	} catch (e) {
+		await discard(deps.store, files);
+		const lost = `[site-requests] ${id}: status moved to ${next.status} but the ${input.kind} event was not written, and it could not be moved back to ${was.status}`;
+		try {
+			if (!(await deps.store.casStatus(id, next.status, was))) console.error(lost);
+		} catch (back) {
+			console.error(lost, back);
+		}
+		throw e;
+	}
+	return { status: next.status };
+}
+
+/** A request's file as a sandboxed response, or null (404). Only files on an
+ *  event; a preview gets only those of its own PR's request. */
+export async function fetchFile({ store }: Deps, scope: Scope, fileId: string): Promise<Response | null> {
+	open(scope);
+	const file = await store.getFile(fileId);
+	if (!file) return null;
+	if (scope.kind === 'preview') {
+		const found = await store.getRequest(file.requestId);
+		if (!found || !canSee(scope, found.request)) return null;
+	}
+	return new Response(file.bytes as BodyInit, { headers: fileHeaders(file.name, file.type) });
+}
