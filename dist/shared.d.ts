@@ -56,9 +56,18 @@ export declare function deriveTitle(text: string, files?: string[], cut?: number
 export declare const inOrder: <E extends {
     date_created: string;
 }>(events: E[]) => E[];
-/** The id of the king's latest `preview` event: the one an approve is for.
- *  The page sends it with Send to production, and the server refuses (409)
- *  unless it is still the latest. */
+/** The whole second an event is from. A store may keep no finer time, so events of one second are
+ *  treated as having no order wherever an order would let something ship. */
+export declare const secondOf: (e: {
+    date_created: string;
+}) => number;
+/** The one event of the latest second: 'tie' when several share it, or a date can't be read. Null for none. */
+export declare function latestOf<E extends {
+    date_created: string;
+}>(events: E[]): E | 'tie' | null;
+/** The id of the king's latest `preview` event: the one an approve is for. The page sends it with
+ *  Send to production, and the server refuses (409) unless it is still the latest. Null when there is
+ *  none, or two share the latest second (nobody can say which one the admin saw). */
 export declare function latestKingPreview(events: {
     id: string;
     kind: string;

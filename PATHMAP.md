@@ -25,3 +25,6 @@ then apply that diff here by hand.
 | src/lib/server/site-requests.ts: sniff, checkFiles, contentDisposition, proxy headers, RequestError | src/lib/files.ts, src/lib/errors.ts |
 | src/lib/server/site-requests-flow.test.ts: contentDisposition cases | test/files.test.ts |
 | src/lib/server/preview-cors.ts: origin scope | src/lib/scope.ts |
+
+Rules hardened through #57's 3dee0a3 are ported by hand: same-second ties refuse, and a preview origin gets no
+email. Rebase diffs start from 3dee0a3.

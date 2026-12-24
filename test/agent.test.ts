@@ -50,15 +50,30 @@ describe('shipCheck', () => {
 		const r = shipCheck(shipping, [...ok, ev('preview', '15', KING, previewBody('c'.repeat(40), ''))], KING, APPROVERS);
 		expect(r).toEqual({ ok: false, reason: 'the approve is not after the latest preview' });
 	});
-	it('breaks a tie in time by the order written, as the pin does', () => {
+	it('ships an approve in the same second as the preview it names, when written after it', () => {
 		const approve = approveOf(preview, '05');
 		expect(shipCheck(shipping, [preview, approve], KING, APPROVERS).ok).toBe(true);
 		expect(shipCheck(shipping, [approve, preview], KING, APPROVERS).ok).toBe(false);
+	});
+	it('refuses when a second preview shares the latest second, whichever the approve names', () => {
 		const second = ev('preview', '05', KING, previewBody('b'.repeat(40), ''));
-		const pinned = latestKingPreview([preview, second].map((e) => ({ ...e, king: true })));
-		expect(pinned).toBe(second.id);
-		expect(shipCheck(shipping, [preview, second, approveOf(second, '05')], KING, APPROVERS)).toMatchObject({ ok: true, sha: 'b'.repeat(40) });
-		expect(shipCheck(shipping, [preview, second, approve], KING, APPROVERS).ok).toBe(false);
+		for (const named of [preview, second])
+			expect(shipCheck(shipping, [preview, second, approveOf(named, '10')], KING, APPROVERS)).toEqual({
+				ok: false,
+				reason: 'two previews share the latest second; post a new preview'
+			});
+	});
+	it('counts whole seconds: previews milliseconds apart are a tie', () => {
+		const at = (ms: string) => ({ ...ev('preview', '05', KING, previewBody(SHA, '')), date_created: `2026-12-12T10:05:00.${ms}Z` });
+		const two = [at('001'), at('900')];
+		expect(latestKingPreview(two.map((e) => ({ ...e, king: true })))).toBeNull();
+		expect(shipCheck(shipping, [...two, approveOf(two[1], '10')], KING, APPROVERS).ok).toBe(false);
+	});
+	it('refuses when two approves share the latest second', () => {
+		expect(shipCheck(shipping, [preview, approveOf(preview, '10'), approveOf(preview, '10')], KING, APPROVERS)).toEqual({
+			ok: false,
+			reason: 'two approve events share the latest second'
+		});
 	});
 	it('fails when the approve is by the king or by nobody known', () => {
 		expect(shipCheck(shipping, [preview, approveOf(preview, '10', KING)], KING, APPROVERS).ok).toBe(false);
@@ -120,7 +135,7 @@ describe('shipCheck: nothing undoes the approve', () => {
 		it(`fails when a ${kind} comes after the approve, or at the same instant`, () => {
 			for (const at of ['12', '10']) {
 				const r = shipCheck(shipping, [preview, approve, ev(kind, at, 'allegra')], KING, APPROVERS);
-				expect(r).toEqual({ ok: false, reason: `a ${kind} event came after the approve` });
+				expect(r).toEqual({ ok: false, reason: `a ${kind} event came at or after the approve` });
 			}
 		});
 	it('ignores those before the approve, and comments after it', () => {
@@ -141,7 +156,9 @@ describe('approvedPreviewOf and latestKingPreview', () => {
 	it("picks the king's latest preview, never an admin's", () => {
 		const e = (id: string, kind: string, king: boolean, m: number) => ({ id, kind, king, date_created: `2026-12-12T10:0${m}:00Z` });
 		expect(latestKingPreview([e('a', 'preview', true, 1), e('b', 'preview', true, 3), e('c', 'preview', false, 5), e('d', 'reply', true, 6)])).toBe('b');
-		expect(latestKingPreview([e('a', 'preview', true, 1), e('b', 'preview', true, 1)])).toBe('b');
+		// Same second: no order, so no answer. An older tie does not matter.
+		expect(latestKingPreview([e('a', 'preview', true, 1), e('b', 'preview', true, 1)])).toBeNull();
+		expect(latestKingPreview([e('a', 'preview', true, 1), e('b', 'preview', true, 1), e('c', 'preview', true, 2)])).toBe('c');
 		expect(latestKingPreview([e('c', 'preview', false, 5)])).toBeNull();
 	});
 });

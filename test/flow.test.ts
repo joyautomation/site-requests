@@ -112,6 +112,19 @@ describe('a newer preview arriving during an approve', () => {
 		expect(await h.status()).toBe('preview');
 		expect((await h.events()).some((e) => e.kind === 'approve')).toBe(false);
 	});
+	it('two previews in the latest second: 409 with nothing written', async () => {
+		const h = await harness({ previews: [] });
+		const at = '2026-01-01T00:00:30.000Z';
+		const tied = (await h.real.getRequest(h.id))!;
+		for (const sha of ['a', 'b'])
+			tied.events.push({ id: `p-${sha}`, kind: 'preview', body: previewBody(sha.repeat(40), ''), date_created: at, author: KING, files: [] });
+		h.deps.store = { ...h.real, getRequest: async () => structuredClone(tied), casStatus: async () => expect.fail('wrote') };
+		for (const preview of ['p-a', 'p-b'])
+			await expect(act(h, 'approve', { preview })).rejects.toMatchObject({
+				status: 409,
+				message: 'Two previews came in at the same moment. Ask for a new preview.'
+			});
+	});
 	it('leaves a way out of shipping: more changes or drop', async () => {
 		for (const [kind, to] of [['more', 'working'], ['drop', 'dropped']] as const) {
 			const h = await harness({ status: 'shipping' });
