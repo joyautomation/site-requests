@@ -36,13 +36,13 @@
 	</button>
 {/if}
 
-<style lang="scss">
+<style>
 	.btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: calc(var(--spacing-unit) * 1.5);
-		font-family: 'Space Grotesk', sans-serif;
+		gap: calc(var(--spacing-unit, 0.25rem) * 1.5);
+		font-family: var(--sr-font, inherit);
 		font-weight: var(--font-medium, 500);
 		text-decoration: none;
 		white-space: nowrap;
@@ -70,44 +70,44 @@
 	}
 
 	.btn--sm {
-		font-size: var(--text-sm);
-		padding: calc(var(--spacing-unit) * 1.5) calc(var(--spacing-unit) * 3);
+		font-size: var(--text-sm, 0.875rem);
+		padding: calc(var(--spacing-unit, 0.25rem) * 1.5) calc(var(--spacing-unit, 0.25rem) * 3);
 	}
 	.btn--md {
-		font-size: var(--text-md);
-		padding: calc(var(--spacing-unit) * 2.5) calc(var(--spacing-unit) * 4);
+		font-size: var(--text-md, 1rem);
+		padding: calc(var(--spacing-unit, 0.25rem) * 2.5) calc(var(--spacing-unit, 0.25rem) * 4);
 	}
 	.btn--lg {
-		font-size: var(--text-lg);
-		padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
+		font-size: var(--text-lg, 1.125rem);
+		padding: calc(var(--spacing-unit, 0.25rem) * 3) calc(var(--spacing-unit, 0.25rem) * 6);
 	}
 
 	.btn--primary {
-		background: var(--theme-primary);
-		color: var(--white);
+		background: var(--theme-primary, #2563eb);
+		color: var(--white, #fff);
 
 		&:hover:not(:disabled) {
-			background: var(--theme-primary-hover);
+			background: var(--theme-primary-hover, #1d4ed8);
 		}
 	}
 
 	.btn--secondary {
 		background: transparent;
-		color: var(--theme-primary);
-		border-color: var(--theme-primary);
+		color: var(--theme-primary, #2563eb);
+		border-color: var(--theme-primary, #2563eb);
 
 		&:hover:not(:disabled) {
-			background: var(--theme-primary);
-			color: var(--white);
+			background: var(--theme-primary, #2563eb);
+			color: var(--white, #fff);
 		}
 	}
 
 	.btn--ghost {
 		background: transparent;
-		color: var(--theme-text);
+		color: var(--theme-text, currentColor);
 
 		&:hover:not(:disabled) {
-			background: var(--theme-neutral-200);
+			background: var(--theme-neutral-200, color-mix(in srgb, CanvasText 12%, Canvas));
 		}
 	}
 </style>

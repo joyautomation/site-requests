@@ -2,33 +2,38 @@
 	// The Request dialog: a text box, screenshots (paste, drop, Attach) as chips, the page you are
 	// on, a UI tick, a title preview and a draft kept across reloads. One multipart POST files it.
 	import { onMount } from 'svelte';
-	import { getEffectiveTheme } from '../../theme.svelte';
-	import { THEMES } from '$lib/themes';
-	import Button from '$lib/components/ui/Button.svelte';
+	import Button from './Button.svelte';
 	import {
 		ATTACH_ACCEPT,
 		MAX_FILES,
 		MAX_REMOTE_TOTAL,
 		MAX_TEXT,
 		MAX_TITLE,
-		REMOTE_TOTAL_NOTE,
-		deriveTitle
-	} from '$lib/site-requests/shared';
-	import { ApiError, fileRequest, getSession, postEvent, postEventJson } from './api';
-	import { composer as c, DRAFT_KEY } from './composer.svelte';
-	import { addFiles, isImage, sizeText } from './ui';
+		deriveTitle,
+		remoteTotalNote
+	} from '../shared.js';
+	import { ApiError, fileRequest, getSession, postEvent, postEventJson } from './api.js';
+	import { composer as c, DRAFT_KEY } from './composer.svelte.js';
+	import { addFiles, isImage, sizeText } from './ui.js';
 
 	// With `followUp` the same dialog adds "more changes" to that request (JSON when `remote`,
 	// since a preview posts cross-origin) and keeps its own state apart from the new-request draft.
 	let {
 		followUp = null,
 		remote = false,
-		onsent
+		onsent,
+		siteName = 'the site',
+		isDark = () => matchMedia('(prefers-color-scheme: dark)').matches
 	}: {
 		followUp?: { id: string; title: string } | null;
 		remote?: boolean;
 		onsent?: () => void;
+		/** What admins call the site, for the attachment limit's note. */
+		siteName?: string;
+		/** Whether the page is showing dark; a site with a theme switch passes its own. */
+		isDark?: () => boolean;
 	} = $props();
+	const note = $derived(remoteTotalNote(siteName));
 	const local = $state({
 		text: '',
 		files: [] as File[],
@@ -56,7 +61,7 @@
 	});
 
 	function where() {
-		const dark = THEMES.find((t) => t.id === getEffectiveTheme())?.mode === 'dark';
+		const dark = isDark();
 		return `${location.pathname}${location.search} · ${innerWidth}×${innerHeight} · ${dark ? 'dark' : 'light'}`;
 	}
 
@@ -99,7 +104,7 @@
 
 	function add(files: File[]) {
 		// From a preview the files go as base64 JSON, so they share a smaller cap.
-		const r = addFiles(s.files, files, remote ? { max: MAX_REMOTE_TOTAL, note: REMOTE_TOTAL_NOTE } : undefined);
+		const r = addFiles(s.files, files, remote ? { max: MAX_REMOTE_TOTAL, note } : undefined);
 		s.files = r.files;
 		s.msg = r.errors.length ? { ok: false, text: r.errors.join(' ') } : null;
 	}
@@ -185,7 +190,7 @@
 	>
 		<h2 id="req-title">{followUp ? 'More changes' : 'New request'}</h2>
 		{#if followUp}<p class="muted">{followUp.title}</p>{/if}
-		{#if remote}<p class="muted">{REMOTE_TOTAL_NOTE}</p>{/if}
+		{#if remote}<p class="muted">{note}</p>{/if}
 		<textarea
 			rows="6"
 			bind:value={s.text}
@@ -282,30 +287,30 @@
 	</form>
 </dialog>
 
-<style lang="scss">
+<style>
 	.rdlg {
 		width: min(36rem, calc(100vw - 1.5rem));
 		max-height: calc(100dvh - 1.5rem);
 		overflow: auto;
-		padding: calc(var(--spacing-unit) * 2.5);
-		border: 1px solid var(--theme-neutral-300);
+		padding: calc(var(--spacing-unit, 0.25rem) * 2.5);
+		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		border-radius: var(--rounded-md, 0.5rem);
-		background: var(--theme-background);
+		background: var(--theme-background, Canvas);
 		color: var(--theme-neutral-900, inherit);
 		&::backdrop {
 			background: rgb(0 0 0 / 0.5);
 		}
 	}
 	h2 {
-		margin: 0 0 var(--spacing-unit);
+		margin: 0 0 var(--spacing-unit, 0.25rem);
 	}
 	form {
 		display: flex;
 		flex-direction: column;
-		gap: calc(var(--spacing-unit) * 1.5);
+		gap: calc(var(--spacing-unit, 0.25rem) * 1.5);
 	}
 	form.drag textarea {
-		outline: 2px solid var(--theme-primary-500);
+		outline: 2px solid var(--theme-primary-500, #2563eb);
 	}
 	textarea {
 		min-height: 44px;
@@ -315,17 +320,17 @@
 		font: inherit;
 		width: 100%;
 		box-sizing: border-box;
-		padding: calc(var(--spacing-unit) * 0.75);
-		border-radius: var(--rounded-sm);
-		border: 1px solid color-mix(in srgb, var(--theme-neutral-500) 50%, transparent);
-		background: color-mix(in srgb, var(--theme-neutral-100) 80%, transparent);
+		padding: calc(var(--spacing-unit, 0.25rem) * 0.75);
+		border-radius: var(--rounded-sm, 6px);
+		border: 1px solid color-mix(in srgb, var(--theme-neutral-500, color-mix(in srgb, CanvasText 50%, Canvas)) 50%, transparent);
+		background: color-mix(in srgb, var(--theme-neutral-100, color-mix(in srgb, CanvasText 6%, Canvas)) 80%, transparent);
 		color: inherit;
 	}
 	input:not([type='checkbox']) {
 		min-height: 44px;
 	}
 	.muted {
-		color: var(--theme-neutral-600);
+		color: var(--theme-neutral-600, color-mix(in srgb, CanvasText 65%, Canvas));
 		font-size: 0.875rem;
 	}
 	.chips {
@@ -341,7 +346,7 @@
 		align-items: center;
 		gap: 0.375rem;
 		padding: 0 0 0 0.5rem;
-		border: 1px solid var(--theme-neutral-300);
+		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		border-radius: 999px;
 		font-size: 0.875rem;
 		max-width: 100%;
@@ -396,7 +401,7 @@
 	.link {
 		background: none;
 		border: 0;
-		color: var(--theme-primary-500);
+		color: var(--theme-primary-500, #2563eb);
 		text-decoration: underline;
 		cursor: pointer;
 		font: inherit;
@@ -421,8 +426,8 @@
 		min-height: 44px;
 		box-sizing: border-box;
 		border-radius: var(--rounded-md, 0.5rem);
-		background: var(--theme-neutral-100);
-		border: 1px solid var(--theme-neutral-300);
+		background: var(--theme-neutral-100, color-mix(in srgb, CanvasText 6%, Canvas));
+		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		color: inherit;
 	}
 	@media (pointer: coarse) {

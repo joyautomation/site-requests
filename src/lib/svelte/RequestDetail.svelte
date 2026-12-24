@@ -1,11 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
-	import Content from '$lib/components/Content.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import StatusBadge from '$lib/requests/StatusBadge.svelte';
-	import { fileUrl, getRequest, postEvent } from '$lib/requests/api';
-	import { ACTION_META, KIND_LABEL, addFiles, isImage, when } from '$lib/requests/ui';
+	import Button from './Button.svelte';
+	import StatusBadge from './StatusBadge.svelte';
+	import { fileUrl, getRequest, postEvent } from './api.js';
+	import { ACTION_META, KIND_LABEL, addFiles, isImage, when } from './ui.js';
 	import {
 		ACTION_LABEL,
 		ATTACH_ACCEPT,
@@ -14,12 +12,12 @@
 		latestKingPreview,
 		type AdminKind,
 		type RequestDetail,
-		type RequestEvent
-	} from '$lib/site-requests/shared';
+		type TimelineEvent
+	} from '../shared.js';
 
-	const id = $derived($page.params.id ?? '');
+	let { id }: { id: string } = $props();
 	let req = $state<RequestDetail | null>(null);
-	let events = $state<RequestEvent[]>([]);
+	let events = $state<TimelineEvent[]>([]);
 	let error = $state('');
 	let text = $state('');
 	let files = $state<File[]>([]);
@@ -74,9 +72,8 @@
 	}
 </script>
 
-<svelte:head><title>{req?.title ?? "Request"} | Joy Automation</title></svelte:head>
-
-<Content title={req?.title ?? 'Request'}>
+<div class="page">
+	<h1>{req?.title ?? 'Request'}</h1>
 	<div class="wrap">
 		<p><a class="back" href="/admin/requests">All requests</a></p>
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -180,9 +177,15 @@
 			<p class="muted">Loading…</p>
 		{/if}
 	</div>
-</Content>
+</div>
 
-<style lang="scss">
+<style>
+	.page {
+		padding: 0 var(--sr-page-pad, 1rem) 2rem;
+	}
+	h1 {
+		overflow-wrap: anywhere;
+	}
 	.back {
 		display: inline-flex;
 		align-items: center;
@@ -191,7 +194,7 @@
 	.wrap {
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-unit);
+		gap: var(--spacing-unit, 0.25rem);
 		max-width: 48rem;
 	}
 	.head {
@@ -201,7 +204,7 @@
 		align-items: center;
 	}
 	.muted {
-		color: var(--theme-neutral-600);
+		color: var(--theme-neutral-600, color-mix(in srgb, CanvasText 65%, Canvas));
 		font-size: 0.875rem;
 	}
 	.err {
@@ -219,13 +222,13 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-unit);
+		gap: var(--spacing-unit, 0.25rem);
 		li {
-			padding: calc(var(--spacing-unit) * 1.5);
-			border: 1px solid var(--theme-neutral-300);
+			padding: calc(var(--spacing-unit, 0.25rem) * 1.5);
+			border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 			border-radius: var(--rounded-md, 0.5rem);
 			&.king {
-				background: var(--theme-neutral-50);
+				background: var(--theme-neutral-50, color-mix(in srgb, CanvasText 3%, Canvas));
 			}
 		}
 	}
@@ -248,8 +251,8 @@
 		img {
 			max-width: 100%;
 			max-height: 20rem;
-			border-radius: var(--rounded-sm);
-			border: 1px solid var(--theme-neutral-300);
+			border-radius: var(--rounded-sm, 6px);
+			border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		}
 	}
 	.file {
@@ -260,16 +263,16 @@
 	.reply {
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-unit);
+		gap: var(--spacing-unit, 0.25rem);
 		textarea {
 			min-height: 7rem;
 			font: inherit;
 			width: 100%;
 			box-sizing: border-box;
-			padding: calc(var(--spacing-unit) * 0.75);
-			border-radius: var(--rounded-sm);
-			border: 1px solid color-mix(in srgb, var(--theme-neutral-500) 50%, transparent);
-			background: color-mix(in srgb, var(--theme-neutral-100) 80%, transparent);
+			padding: calc(var(--spacing-unit, 0.25rem) * 0.75);
+			border-radius: var(--rounded-sm, 6px);
+			border: 1px solid color-mix(in srgb, var(--theme-neutral-500, color-mix(in srgb, CanvasText 50%, Canvas)) 50%, transparent);
+			background: color-mix(in srgb, var(--theme-neutral-100, color-mix(in srgb, CanvasText 6%, Canvas)) 80%, transparent);
 			color: inherit;
 		}
 	}
@@ -286,7 +289,7 @@
 		align-items: center;
 		gap: 0.25rem;
 		padding-left: 0.5rem;
-		border: 1px solid var(--theme-neutral-300);
+		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		border-radius: 999px;
 		button {
 			min-width: 44px;
@@ -301,7 +304,7 @@
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--spacing-unit);
+		gap: var(--spacing-unit, 0.25rem);
 		align-items: center;
 	}
 	.sure {

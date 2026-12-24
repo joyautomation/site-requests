@@ -16,6 +16,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./svelte": {
+      "types": "./dist/svelte/index.d.ts",
+      "svelte": "./dist/svelte/index.js",
+      "default": "./dist/svelte/index.js"
+    },
     "./contract": {
       "types": "./dist/contract.d.ts",
       "default": "./dist/contract.js"
@@ -24,14 +29,18 @@
   },
   "scripts": {
     "build": "svelte-package -i src/lib -o dist && publint",
-    "check": "tsc -p tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "verify:dist": "pnpm build && git diff --exit-code -- dist"
   },
   "peerDependencies": {
+    "svelte": "^5.0.0",
     "vitest": ">=3"
   },
   "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    },
     "vitest": {
       "optional": true
     }
@@ -43,9 +52,14 @@
     "@types/node": "^24.13.6",
     "publint": "^0.3.25",
     "svelte": "^5.57.1",
+    "svelte-check": "^4.8.2",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
     "vitest": "^4.1.11"
   },
-  "packageManager": "pnpm@10.32.0"
+  "packageManager": "pnpm@10.32.0",
+  "sideEffects": [
+    "**/*.css",
+    "./dist/svelte/**"
+  ]
 }

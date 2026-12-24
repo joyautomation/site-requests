@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Content from '$lib/components/Content.svelte';
-	import StatusBadge from '$lib/requests/StatusBadge.svelte';
-	import { listRequests } from '$lib/requests/api';
-	import { isOpen, when } from '$lib/requests/ui';
-	import type { RequestSummary } from '$lib/site-requests/shared';
+	import StatusBadge from './StatusBadge.svelte';
+	import { listRequests } from './api.js';
+	import { isOpen, when } from './ui.js';
+	import type { RequestSummary } from '../shared.js';
+
+	let { backHref = '/admin', title = 'Requests' }: { backHref?: string; title?: string } = $props();
 
 	let requests = $state<RequestSummary[] | null>(null);
 	let error = $state('');
@@ -18,11 +19,10 @@
 	});
 </script>
 
-<svelte:head><title>Requests | Joy Automation</title></svelte:head>
-
-<Content title="Requests" description="Changes you asked the team for.">
+<div class="page">
+	<h1>{title}</h1>
 	<div class="wrap">
-		<p><a class="back" href="/admin">Back to admin</a></p>
+		<p><a class="back" href={backHref}>Back to admin</a></p>
 		{#if error}
 			<p class="err" role="alert">Could not load requests: {error}</p>
 		{:else if !requests}
@@ -50,9 +50,12 @@
 			{/if}
 		{/each}
 	</div>
-</Content>
+</div>
 
-<style lang="scss">
+<style>
+	.page {
+		padding: 0 var(--sr-page-pad, 1rem) 2rem;
+	}
 	.back {
 		display: inline-flex;
 		align-items: center;
@@ -61,10 +64,10 @@
 	.wrap {
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-unit);
+		gap: var(--spacing-unit, 0.25rem);
 	}
 	h3 {
-		margin: calc(var(--spacing-unit) * 2) 0 0;
+		margin: calc(var(--spacing-unit, 0.25rem) * 2) 0 0;
 	}
 	.list {
 		list-style: none;
@@ -72,20 +75,20 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-unit);
+		gap: var(--spacing-unit, 0.25rem);
 	}
 	.item {
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
 		min-height: 44px;
-		padding: calc(var(--spacing-unit) * 1.5);
-		border: 1px solid var(--theme-neutral-300);
+		padding: calc(var(--spacing-unit, 0.25rem) * 1.5);
+		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		border-radius: var(--rounded-md, 0.5rem);
 		color: inherit;
 		text-decoration: none;
 		&.mine {
-			border-left: 4px solid var(--theme-primary-500);
+			border-left: 4px solid var(--theme-primary-500, #2563eb);
 		}
 	}
 	.t {
@@ -99,7 +102,7 @@
 		align-items: center;
 	}
 	.muted {
-		color: var(--theme-neutral-600);
+		color: var(--theme-neutral-600, color-mix(in srgb, CanvasText 65%, Canvas));
 		font-size: 0.875rem;
 	}
 	.err {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canApprove, canFile, canSee, previewPattern, scopeOf } from '../src/lib/scope.js';
+import { canApprove, canFile, canSee, previewPattern, previewPrOf, scopeOf } from '../src/lib/scope.js';
 
 const config = { mainOrigin: 'https://example.com', previewHost: 'preview.example.com' };
 const req = (method: string, origin: string | null, site?: string) =>
@@ -65,5 +65,13 @@ describe('what a scope may do', () => {
 	});
 	it('files and approves on the site itself only', () => {
 		for (const can of [canFile, canApprove]) expect([main, pr57, other].map(can)).toEqual([true, false, false]);
+	});
+});
+
+describe('previewPrOf', () => {
+	it('gives the PR of a preview origin and of nothing else', () => {
+		expect(previewPrOf('https://pr-57.preview.example.com', 'preview.example.com')).toBe(57);
+		for (const o of ['https://example.com', 'https://pr-57.preview.example.com.evil.com'])
+			expect(previewPrOf(o, 'preview.example.com')).toBeNull();
 	});
 });

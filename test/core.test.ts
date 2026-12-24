@@ -5,7 +5,7 @@ const dir = new URL('../src/lib/', import.meta.url);
 
 describe('the core is framework and site agnostic', () => {
 	it('imports no SvelteKit, $env, $lib or $app, and names no site or backend', () => {
-		const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+		const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|svelte)$/.test(f));
 		expect(files.length).toBeGreaterThan(5);
 		for (const f of files) {
 			const src = readFileSync(new URL(f, dir), 'utf8');

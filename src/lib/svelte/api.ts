@@ -1,12 +1,11 @@
-// Client calls to the request endpoints in docs/site-requests.md.
-// In dev, a 404 (the server half has not landed yet) falls back to ./mock.
+// Client calls to the package's handlers (../handlers.ts).
 import type {
 	AdminKind,
 	RequestDetail,
-	RequestEvent,
+	TimelineEvent,
 	RequestSummary,
 	Session
-} from '$lib/site-requests/shared';
+} from '../shared.js';
 
 export class ApiError extends Error {
 	constructor(
@@ -22,15 +21,7 @@ let base = '';
 export const setApiBase = (b: string) => (base = b);
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-	// Dev only: localStorage.srMock = '1' forces the mock; otherwise it stands in when the route 404s.
-	const force = import.meta.env.DEV && localStorage.getItem('srMock') === '1';
-	let res = force
-		? new Response(null, { status: 404 })
-		: await fetch(base + path, base ? { ...init, credentials: 'include' } : init);
-	if (import.meta.env.DEV && res.status === 404) {
-		const { mock } = await import('./mock');
-		res = await mock(path, init);
-	}
+	const res = await fetch(base + path, base ? { ...init, credentials: 'include' } : init);
 	const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
 	if (!res.ok || json.ok === false) {
 		throw new ApiError(json.error ?? `HTTP ${res.status}`, res.status);
@@ -50,7 +41,7 @@ export const requestForPr = (pr: number) =>
 	call<{ requests: RequestSummary[] }>(`/admin/api/requests?pr=${pr}`).then((r) => r.requests[0] ?? null);
 
 export const getRequest = (id: string) =>
-	call<{ request: RequestDetail; events: RequestEvent[] }>(`/admin/api/requests/${id}`);
+	call<{ request: RequestDetail; events: TimelineEvent[] }>(`/admin/api/requests/${id}`);
 
 export const fileRequest = (f: FormData) =>
 	call<{ ok: true; id: string; title: string }>('/admin/api/requests', { method: 'POST', body: f });

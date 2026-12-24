@@ -1,11 +1,13 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
-	import { composer as c } from './composer.svelte';
+	import Button from './Button.svelte';
+	import { composer as c } from './composer.svelte.js';
+
+	let { signInHref = '/admin/login?next=/admin/requests' }: { signInHref?: string } = $props();
 </script>
 
 <div class="bar" role="region" aria-label="Site requests">
 	{#if c.signedOut}
-		<Button href="/admin/login?next=/admin/requests">Sign in to request</Button>
+		<Button href={signInHref}>Sign in to request</Button>
 	{:else}
 		<Button onclick={() => c.open?.()}>Request</Button>
 	{/if}
@@ -16,15 +18,15 @@
 	>
 </div>
 
-<style lang="scss">
+<style>
 	.bar {
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: calc(var(--spacing-unit) * 1.5);
-		padding: calc(var(--spacing-unit) * 0.5) var(--spacing-unit);
-		background: var(--theme-neutral-100);
-		border-bottom: 1px solid var(--theme-neutral-300);
+		gap: calc(var(--spacing-unit, 0.25rem) * 1.5);
+		padding: calc(var(--spacing-unit, 0.25rem) * 0.5) var(--spacing-unit, 0.25rem);
+		background: var(--theme-neutral-100, color-mix(in srgb, CanvasText 6%, Canvas));
+		border-bottom: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		font-size: 0.9rem;
 	}
 	.list {
@@ -39,7 +41,7 @@
 		padding: 0 0.4rem;
 		text-align: center;
 		border-radius: 999px;
-		border: 2px solid var(--theme-primary-500);
+		border: 2px solid var(--theme-primary-500, #2563eb);
 		color: inherit;
 		font-weight: 600;
 		font-size: 0.875rem;

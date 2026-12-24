@@ -1,11 +1,11 @@
-// UI-only helpers on top of $lib/site-requests/shared (the contract lives there).
+// UI-only helpers on top of ../shared (the contract lives there).
 import {
 	ATTACH_ACCEPT,
 	MAX_FILE,
 	MAX_FILES,
 	type AdminKind,
 	type Status
-} from '$lib/site-requests/shared';
+} from '../shared.js';
 
 export const isOpen = (s: Status) => !['reverted', 'dropped', 'declined', 'live'].includes(s);
 

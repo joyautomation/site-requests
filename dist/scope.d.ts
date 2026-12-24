@@ -37,6 +37,8 @@ export declare function checkOrigins({ mainOrigin, previewHost }: OriginConfig):
  * Origin and don't go through this.
  */
 export declare function scopeOf(request: Request, config: OriginConfig): Scope;
+/** The PR number when `origin` is one of the preview origins, else null. For deciding where the preview bar shows. */
+export declare function previewPrOf(origin: string, previewHost: string): number | null;
 /** May this origin read, or post to, this request? */
 export declare const canSee: (scope: Scope, request: {
     pr_number: number | null;

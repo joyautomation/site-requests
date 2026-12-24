@@ -1,19 +1,34 @@
 <script lang="ts">
-	// The bar on https://pr-N.preview.joyautomation.com: the request this PR belongs to, with
-	// More changes and Drop. It calls the main site with the admin's cookies. The main site
-	// refuses to approve from a preview (the PR's own code runs here), so Send to production
-	// is a link to the request's page on joyautomation.com, where the approve happens.
+	// The bar on a PR's preview host: the request this PR belongs to, with More changes and Drop.
+	// It calls the main site with the admin's cookies. The main site refuses to approve from a
+	// preview (the PR's own code runs here), so Send to production is a link to the request's
+	// page on the main site, where the approve happens.
 	import { onMount } from 'svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import { ACTION_LABEL, actionsFor, type AdminKind, type RequestSummary } from '$lib/site-requests/shared';
-	import { ApiError, getSession, postEventJson, requestForPr, setApiBase } from './api';
-	import { ACTION_META } from './ui';
+	import Button from './Button.svelte';
+	import { ACTION_LABEL, actionsFor, type AdminKind, type RequestSummary } from '../shared.js';
+	import { ApiError, getSession, postEventJson, requestForPr, setApiBase } from './api.js';
+	import { ACTION_META } from './ui.js';
 	import StatusBadge from './StatusBadge.svelte';
 	import RequestDialog from './RequestDialog.svelte';
-	import { STATUS_LABEL } from '$lib/site-requests/shared';
+	import { STATUS_LABEL } from '../shared.js';
 
-	const { pr }: { pr: number } = $props();
-	const MAIN = 'https://joyautomation.com';
+	const {
+		pr,
+		mainOrigin,
+		siteName,
+		signInPath = '/admin/login?next=/admin/requests',
+		prUrl,
+		isDark
+	}: {
+		pr: number;
+		/** The main site's origin; every call and link goes there, never to the preview. */
+		mainOrigin: string;
+		siteName: string;
+		signInPath?: string;
+		/** The pull request's page, linked when no request belongs to this PR. */
+		prUrl?: string;
+		isDark?: () => boolean;
+	} = $props();
 
 	let phase = $state<'loading' | 'signedout' | 'none' | 'ready' | 'hidden'>('loading');
 	let req = $state<RequestSummary | null>(null);
@@ -38,7 +53,7 @@
 	}
 
 	onMount(() => {
-		setApiBase(import.meta.env.DEV && location.hostname === 'localhost' ? '' : MAIN);
+		setApiBase(mainOrigin);
 		(async () => {
 			try {
 				await getSession();
@@ -84,11 +99,11 @@
 		<div class="pbar" role="region" aria-label="Preview review bar" bind:this={barEl}>
 			<div class="top">
 				{#if phase === 'signedout'}
-					<span>Preview of PR #{pr}. Sign in on joyautomation.com to review.</span>
-					<Button href="{MAIN}/admin/login?next=/admin/requests">Sign in</Button>
+					<span>Preview of PR #{pr}. Sign in on {siteName} to review.</span>
+					<Button href="{mainOrigin}{signInPath}">Sign in</Button>
 				{:else if phase === 'none'}
 					<span>Preview of PR #{pr}</span>
-					<a class="lnk" href="https://github.com/joyautomation/joyautomation.com/pull/{pr}">Open the PR</a>
+					{#if prUrl}<a class="lnk" href={prUrl}>Open the PR</a>{/if}
 				{:else if req}
 					<span class="ttl" title={req.title}>{req.title}</span>
 					<StatusBadge status={req.status} waiting={req.waiting_on} />
@@ -105,11 +120,11 @@
 						<Button variant="ghost" disabled={busy} onclick={() => (confirming = null)}>Cancel</Button>
 					{:else}
 						{#if canMore}<Button variant="secondary" onclick={() => dialog?.open()}>{ACTION_LABEL.more}</Button>{/if}
-						{#if canShip}<Button href="{MAIN}/admin/requests/{req.id}">{ACTION_LABEL.approve}</Button>{/if}
+						{#if canShip}<Button href="{mainOrigin}/admin/requests/{req.id}">{ACTION_LABEL.approve}</Button>{/if}
 						{#each actions as k (k)}
 							<Button variant={ACTION_META[k].tone} onclick={() => (confirming = k)}>{ACTION_LABEL[k]}</Button>
 						{/each}
-						<a class="lnk" href="{MAIN}/admin/requests/{req.id}">Open request</a>
+						<a class="lnk" href="{mainOrigin}/admin/requests/{req.id}">Open request</a>
 					{/if}
 				</div>
 			{/if}
@@ -117,19 +132,19 @@
 		</div>
 	{/if}
 	{#if req}
-		<RequestDialog bind:this={dialog} remote followUp={{ id: req.id, title: req.title }} onsent={load} />
+		<RequestDialog bind:this={dialog} remote {siteName} {isDark} followUp={{ id: req.id, title: req.title }} onsent={load} />
 	{/if}
 {/if}
 
-<style lang="scss">
+<style>
 	.pbar,
 	.pill {
 		position: fixed;
 		z-index: 60;
 		box-sizing: border-box;
-		background: var(--theme-neutral-100);
+		background: var(--theme-neutral-100, color-mix(in srgb, CanvasText 6%, Canvas));
 		color: var(--theme-neutral-900, inherit);
-		border: 1px solid var(--theme-neutral-300);
+		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		font-size: 0.9rem;
 	}
 	.pbar {
@@ -184,7 +199,7 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;
-		color: var(--theme-primary-500);
+		color: var(--theme-primary-500, #2563eb);
 		text-decoration: underline;
 	}
 	.ask {
