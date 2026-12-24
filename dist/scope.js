@@ -11,11 +11,20 @@ export function previewPattern(previewHost) {
         throw new Error(`previewHost must be a plain lowercase host name, got "${previewHost}"`);
     return new RegExp(`^https://pr-([1-9]\\d{0,5})\\.${previewHost.replaceAll('.', '\\.')}$`);
 }
-/** `origin` is the request's Origin header. Browsers leave it off a same-origin
- *  GET or HEAD, so those count as the site itself; a write without one does not. */
-export function scopeOf(method, origin, config) {
-    if (origin === null)
-        return method === 'GET' || method === 'HEAD' ? { kind: 'main' } : { kind: 'other' };
+/**
+ * For the admin routes. The Origin header decides. Browsers leave it off a
+ * same-origin GET or HEAD, but also off another page's no-cors GET (an <img>),
+ * so without it `Sec-Fetch-Site`, when sent, must say same-origin or none.
+ * A write without an Origin is nobody's. Token routes (the king's) send no
+ * Origin and don't go through this.
+ */
+export function scopeOf(request, config) {
+    const origin = request.headers.get('origin');
+    if (origin === null) {
+        const site = request.headers.get('sec-fetch-site');
+        const read = request.method === 'GET' || request.method === 'HEAD';
+        return read && (site === null || site === 'same-origin' || site === 'none') ? { kind: 'main' } : { kind: 'other' };
+    }
     if (origin === config.mainOrigin)
         return { kind: 'main' };
     const m = config.previewHost ? previewPattern(config.previewHost).exec(origin) : null;

@@ -2,6 +2,7 @@
  * The two adapters a site writes: where requests are stored, and who is asking.
  * `runStoreContract` (./contract) proves a store.
  */
+import type { Approvers } from './agent.js';
 import type { EventKind, Status, WaitingOn } from './shared.js';
 
 export type AuthorRef = { id: string; email: string | null; name: string | null };
@@ -62,4 +63,21 @@ export interface RequestStore {
 	deleteFiles(ids: string[]): Promise<void>;
 	/** How many requests wait on an admin. */
 	waitingCount(): Promise<number>;
+}
+
+/**
+ * Who is asking. `Context` is whatever the server framework hands a request
+ * handler; the package only passes it through.
+ */
+export interface RequestAuth<Context = Request> {
+	/** The signed-in admin, or null (401). */
+	admin(context: Context): Promise<AuthedUser | null>;
+	/** Re-checks a user against the source of truth before every write: why they are refused, or null. */
+	reject(user: AuthedUser): Promise<string | null>;
+	/** The king's author id. An event is the king's when its author id is this one, never by email or name. */
+	kingId(): Promise<string>;
+	/** Whose approve counts, for ship-check. An empty allow list means nothing ships. */
+	approvers(): Promise<Approvers>;
+	/** An optional non-secret cookie that only decides whether the Request button loads. */
+	hint?: { set(context: Context): void; clear(context: Context): void };
 }

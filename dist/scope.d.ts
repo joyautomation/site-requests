@@ -27,9 +27,14 @@ export type OriginConfig = {
 /** The package builds the pattern from a host name, so a site can't write one
  *  that lets look-alikes through. A bad host throws. */
 export declare function previewPattern(previewHost: string): RegExp;
-/** `origin` is the request's Origin header. Browsers leave it off a same-origin
- *  GET or HEAD, so those count as the site itself; a write without one does not. */
-export declare function scopeOf(method: string, origin: string | null, config: OriginConfig): Scope;
+/**
+ * For the admin routes. The Origin header decides. Browsers leave it off a
+ * same-origin GET or HEAD, but also off another page's no-cors GET (an <img>),
+ * so without it `Sec-Fetch-Site`, when sent, must say same-origin or none.
+ * A write without an Origin is nobody's. Token routes (the king's) send no
+ * Origin and don't go through this.
+ */
+export declare function scopeOf(request: Request, config: OriginConfig): Scope;
 /** May this origin read, or post to, this request? */
 export declare const canSee: (scope: Scope, request: {
     pr_number: number | null;

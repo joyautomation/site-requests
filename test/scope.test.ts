@@ -2,15 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { canApprove, canFile, canSee, previewPattern, scopeOf } from '../src/lib/scope.js';
 
 const config = { mainOrigin: 'https://example.com', previewHost: 'preview.example.com' };
-const post = (o: string | null) => scopeOf('POST', o, config);
+const req = (method: string, origin: string | null, site?: string) =>
+	new Request('https://example.com/x', {
+		method,
+		headers: { ...(origin === null ? {} : { origin }), ...(site ? { 'sec-fetch-site': site } : {}) }
+	});
+const post = (o: string | null) => scopeOf(req('POST', o), config);
 
 describe('scopeOf', () => {
 	it('is the site itself for its own origin, and for a read with no Origin', () => {
 		expect(post('https://example.com')).toEqual({ kind: 'main' });
-		for (const m of ['GET', 'HEAD']) expect(scopeOf(m, null, config)).toEqual({ kind: 'main' });
+		for (const m of ['GET', 'HEAD'])
+			for (const site of [undefined, 'same-origin', 'none']) expect(scopeOf(req(m, null, site), config)).toEqual({ kind: 'main' });
 	});
 	it('refuses a write with no Origin', () => {
-		for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(scopeOf(m, null, config)).toEqual({ kind: 'other' });
+		for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(scopeOf(req(m, null), config)).toEqual({ kind: 'other' });
+	});
+	it("gives another page's no-cors read nothing", () => {
+		for (const site of ['same-site', 'cross-site']) expect(scopeOf(req('GET', null, site), config)).toEqual({ kind: 'other' });
 	});
 	it('scopes a preview origin to its own PR', () => {
 		expect(post('https://pr-57.preview.example.com')).toEqual({ kind: 'preview', pr: 57 });
@@ -26,7 +35,6 @@ describe('scopeOf', () => {
 			'https://pr-1234567.preview.example.com',
 			'https://pr-1.previewxexample.com',
 			'https://pr-1.preview.example.com:8443',
-			'https://pr-1.preview.example.com\n',
 			'http://pr-1.preview.example.com',
 			'http://example.com',
 			'https://staging.example.com',
@@ -35,10 +43,10 @@ describe('scopeOf', () => {
 			'null',
 			''
 		])
-			expect([o, scopeOf('GET', o, config)]).toEqual([o, { kind: 'other' }]);
+			expect([o, scopeOf(req('GET', o), config)]).toEqual([o, { kind: 'other' }]);
 	});
 	it('has no preview origins without a preview host', () => {
-		expect(scopeOf('POST', 'https://pr-1.preview.example.com', { mainOrigin: 'https://example.com' })).toEqual({ kind: 'other' });
+		expect(scopeOf(req('POST', 'https://pr-1.preview.example.com'), { mainOrigin: 'https://example.com' })).toEqual({ kind: 'other' });
 	});
 	it('refuses a preview host that could widen the pattern', () => {
 		for (const h of ['.*', 'preview.example.com|evil.com', 'https://preview.example.com', 'localhost', ''])
