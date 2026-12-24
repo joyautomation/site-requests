@@ -13,7 +13,7 @@
 import { RequestError } from './errors.js';
 import * as flows from './flows.js';
 import { filesOf, formOf } from './form.js';
-import { scopeOf, type Scope } from './scope.js';
+import { checkOrigins, scopeOf, type Scope } from './scope.js';
 import type { AdminKind, Session } from './shared.js';
 import type { AuthedUser, RequestAuth, RequestStore } from './store.js';
 
@@ -27,8 +27,7 @@ const ok = (body: object) => Response.json(body, { headers: PRIVATE });
 
 export function createRequestApi<E extends ApiEvent>({ store, auth, config }: ApiConfig<E>) {
 	const deps: flows.Deps = { store, auth, config };
-	// A bad preview host fails at start-up.
-	scopeOf(new Request(config.mainOrigin), config);
+	checkOrigins(config);
 
 	const handler =
 		(fn: (event: E, scope: Scope, user: AuthedUser) => Promise<Response>) =>

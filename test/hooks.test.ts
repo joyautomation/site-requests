@@ -69,9 +69,9 @@ describe('hooks: body size', () => {
 	});
 	it("lets a site's own listed upload routes through, and no others", async () => {
 		const big = { 'content-length': String(2 * 1048576) };
-		const over = { largeBodyPaths: ['/upload'] };
-		expect((await run('POST', '/upload', big, over)).status).toBe(200);
-		for (const p of ['/upload/x', '/uploads']) expect((await run('POST', p, big, over)).status).toBe(413);
+		const over = { allowLargeBody: (p: string) => /^\/upload\/\d+$/.test(p) };
+		for (const p of ['/upload/7', '/%75pload/7']) expect((await run('POST', p, big, over)).status).toBe(200);
+		for (const p of ['/upload/x', '/upload']) expect((await run('POST', p, big, over)).status).toBe(413);
 	});
 });
 

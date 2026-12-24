@@ -8,7 +8,8 @@ export const MAX_JSON = Math.ceil((MAX_REMOTE_TOTAL * 4) / 3) + 64 * 1024;
 export const MAX_BODY = MAX_FILES * MAX_FILE + 256 * 1024;
 
 /** A JSON post is {text, title, where, ui, kind, preview, files: [{name, data: base64}]}.
- *  Size is capped before the body is read. */
+ *  A declared length over the cap is refused unread. Without one, the
+ *  transport's limit (BODY_SIZE_LIMIT) is what caps the read. */
 export async function formOf(request: Request, siteName: string, maxBytes = MAX_BODY): Promise<FormData> {
 	const ct = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 	const len = Number(request.headers.get('content-length') ?? NaN);

@@ -27,6 +27,8 @@ export type OriginConfig = {
 /** The package builds the pattern from a host name, so a site can't write one
  *  that lets look-alikes through. A bad host throws. */
 export declare function previewPattern(previewHost: string): RegExp;
+/** A bad config fails at start-up, not as a refusal or a 500 on a later call. */
+export declare function checkOrigins({ mainOrigin, previewHost }: OriginConfig): void;
 /**
  * For the admin routes. The Origin header decides. Browsers leave it off a
  * same-origin GET or HEAD, but also off another page's no-cors GET (an <img>),

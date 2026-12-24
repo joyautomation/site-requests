@@ -5,8 +5,8 @@
  * It has the shape of a SvelteKit `Handle` without importing SvelteKit; put it
  * first in the site's `sequence`.
  */
-import { isAdminPath, isPackageApi, isRequestsApi } from './paths.js';
-import { previewPattern } from './scope.js';
+import { isAdminPath, isPackageApi, isRequestsApi, routePath } from './paths.js';
+import { checkOrigins, previewPattern } from './scope.js';
 export const MAX_OTHER_BODY = 1024 * 1024;
 export const PREVIEW_ROBOTS_TAG = 'noindex, nofollow';
 /**
@@ -61,9 +61,7 @@ function withHeaders(response, change) {
 /** SvelteKit's redirect() is thrown, not returned. */
 const isRedirect = (e) => typeof e === 'object' && e !== null && 'location' in e && 'status' in e && Number(e.status) >= 300 && Number(e.status) < 400;
 export function createHook(config) {
-    // A bad host fails at start-up, not on the first request.
-    if (config.previewHost)
-        previewPattern(config.previewHost);
+    checkOrigins(config);
     return async ({ event, resolve }) => {
         const { pathname } = event.url;
         const { method, headers } = event.request;
@@ -72,7 +70,7 @@ export function createHook(config) {
             // A preview runs the PR's own code, so nobody signs in on one.
             if (config.isPreview && isAdminPath(pathname))
                 return plain(404, 'Not found');
-            const large = config.largeBodyPaths?.includes(pathname);
+            const large = config.allowLargeBody?.(routePath(pathname));
             const max = config.maxOtherBody ?? MAX_OTHER_BODY;
             if (!large && bodyTooLarge(method, pathname, headers, max))
                 return plain(413, `Request bodies here are limited to ${max / 1048576} MB.`);

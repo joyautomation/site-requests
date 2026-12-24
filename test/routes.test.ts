@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formOf, MAX_JSON } from '../src/lib/form.js';
 import { createRequestApi } from '../src/lib/handlers.js';
+import { createHook } from '../src/lib/hook.js';
 import { MAX_REMOTE_TOTAL } from '../src/lib/shared.js';
 import type { AuthedUser } from '../src/lib/store.js';
 import { ADMIN, code, harness, KING } from './harness.js';
@@ -72,6 +73,48 @@ describe('admin API routes from a preview origin', () => {
 		expect(h.writes()).toEqual([]);
 		expect((await call('event', '/admin/api/requests/x/events', MAIN, approve)).status).toBe(200);
 		expect(await h.status()).toBe('shipping');
+	});
+});
+
+describe('uploads', () => {
+	const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+	it("takes the site's multipart form, and gives the image back inline and sandboxed", async () => {
+		const { call } = await api();
+		const form = new FormData();
+		form.set('text', 'Move the logo');
+		form.set('where', '/pricing');
+		form.set('ui', '1');
+		form.append('file', new File([BYTES], 'shot.png', { type: 'image/png' }));
+		const filed = await call('file', '/admin/api/requests', MAIN, { method: 'POST', body: form });
+		expect(filed.status).toBe(200);
+		const { id } = await filed.json();
+		const got = await (await call('get', `/admin/api/requests/${id}`, null, {}, id)).json();
+		expect(got.request).toMatchObject({ title: 'Move the logo', where: '/pricing', ui: true });
+		const [file] = got.events[0].files;
+		const res = await call('fileProxy', `/admin/api/files/${file.id}`, null, {}, file.id);
+		expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, 'image/png', 'inline; filename="shot.png"']);
+		expect(res.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+		expect(new Uint8Array(await res.arrayBuffer())).toEqual(BYTES);
+	});
+
+	it('takes a base64 file from a preview on its own PR', async () => {
+		const { h, call } = await api();
+		const res = await call('event', '/admin/api/requests/x/events', PREVIEW_57, post({ kind: 'more', files: [{ name: 'a.png', data: Buffer.from(BYTES).toString('base64') }] }));
+		expect(res.status).toBe(200);
+		expect((await h.events()).at(-1)!.files).toMatchObject([{ name: 'a.png', type: 'image/png' }]);
+	});
+});
+
+describe('a bad config', () => {
+	it('throws at start-up, for the handlers and the hook', async () => {
+		const { h } = await api();
+		for (const bad of [{ previewHost: '.*' }, { previewHost: 'https://preview.example.com' }, { mainOrigin: 'https://example.com/' }, { mainOrigin: 'example.com' }]) {
+			const config = { ...h.deps.config, ...bad };
+			const auth = { ...h.deps.auth, admin: async () => ADMIN, approvers: async () => ({ allow: [], deny: [] }) };
+			expect(() => createRequestApi({ store: h.deps.store, auth, config })).toThrow();
+			expect(() => createHook({ ...config, isPreview: false })).toThrow();
+		}
 	});
 });
 

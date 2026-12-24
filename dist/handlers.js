@@ -13,14 +13,13 @@
 import { RequestError } from './errors.js';
 import * as flows from './flows.js';
 import { filesOf, formOf } from './form.js';
-import { scopeOf } from './scope.js';
+import { checkOrigins, scopeOf } from './scope.js';
 const PRIVATE = { 'cache-control': 'private, no-store' };
 const fail = (status, error) => Response.json({ ok: false, error }, { status, headers: PRIVATE });
 const ok = (body) => Response.json(body, { headers: PRIVATE });
 export function createRequestApi({ store, auth, config }) {
     const deps = { store, auth, config };
-    // A bad preview host fails at start-up.
-    scopeOf(new Request(config.mainOrigin), config);
+    checkOrigins(config);
     const handler = (fn) => async (event) => {
         try {
             const scope = scopeOf(event.request, config);

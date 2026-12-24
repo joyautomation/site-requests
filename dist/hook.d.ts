@@ -15,8 +15,8 @@ export declare const corsHeaders: (origin: string) => Record<string, string>;
 export type HookConfig = OriginConfig & {
     /** True on a preview deployment: no admin pages or API at all, and noindex. */
     isPreview: boolean;
-    /** The site's own upload routes that take more than `maxOtherBody` (exact paths). */
-    largeBodyPaths?: string[];
+    /** True for the site's own upload routes, which may take more than `maxOtherBody`. Gets the decoded path. */
+    allowLargeBody?: (pathname: string) => boolean;
     maxOtherBody?: number;
 };
 type HookEvent = {

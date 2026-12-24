@@ -29,6 +29,13 @@ export function previewPattern(previewHost: string): RegExp {
 	return new RegExp(`^https://pr-([1-9]\\d{0,5})\\.${previewHost.replaceAll('.', '\\.')}$`);
 }
 
+/** A bad config fails at start-up, not as a refusal or a 500 on a later call. */
+export function checkOrigins({ mainOrigin, previewHost }: OriginConfig): void {
+	if (!URL.canParse(mainOrigin) || new URL(mainOrigin).origin !== mainOrigin)
+		throw new Error(`mainOrigin must be a bare origin such as https://example.com, got "${mainOrigin}"`);
+	if (previewHost) previewPattern(previewHost);
+}
+
 /**
  * For the admin routes. The Origin header decides. Browsers leave it off a
  * same-origin GET or HEAD, but also off another page's no-cors GET (an <img>),
