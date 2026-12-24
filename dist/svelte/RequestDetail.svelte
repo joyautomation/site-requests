@@ -11,12 +11,12 @@
 		actionsFor,
 		latestKingPreview,
 		type AdminKind,
-		type RequestDetail,
+		type RequestDetail as Detail,
 		type TimelineEvent
 	} from '../shared.js';
 
 	let { id }: { id: string } = $props();
-	let req = $state<RequestDetail | null>(null);
+	let req = $state<Detail | null>(null);
 	let events = $state<TimelineEvent[]>([]);
 	let error = $state('');
 	let text = $state('');

@@ -1,4 +1,3 @@
-import { type RequestDetail } from '../shared.js';
 type $$ComponentProps = {
     id: string;
 };
