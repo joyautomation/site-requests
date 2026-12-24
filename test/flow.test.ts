@@ -13,7 +13,7 @@ const act = (h: Awaited<ReturnType<typeof harness>>, kind: any, over: object = {
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 
 describe('addAdminEvent: preview scope', () => {
-	it('refuses approve from any preview origin before touching the store', async () => {
+	it('refuses approve from any preview origin before touching Directus', async () => {
 		const h = await harness();
 		for (const scope of [pr(57), pr(58), other])
 			expect(await code(act(h, 'approve', { preview: h.latest }, scope))).toBe(403);
