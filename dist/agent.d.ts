@@ -55,6 +55,7 @@ export type ShipResult = {
  * merges with `gh pr merge <pr> --match-head-commit <sha>`, so a push after
  * the approval can't ride along. Anything unclear fails closed.
  */
+/** `events` in the order written (the store's order); ties in time rely on it. */
 export declare function shipCheck(req: {
     status: string;
     pr_number: number | null;

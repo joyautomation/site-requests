@@ -7,7 +7,7 @@ import { commitOf } from './agent.js';
 import { RequestError } from './errors.js';
 import { checkFiles, fileHeaders } from './files.js';
 import { canApprove, canFile, canSee, previewPattern } from './scope.js';
-import { ADMIN_KINDS, afterAdmin, cleanWhere, deriveTitle, latestKingPreview, MAX_TEXT, MAX_TITLE, oneLine } from './shared.js';
+import { ADMIN_KINDS, PREVIEW_KINDS, afterAdmin, cleanWhere, deriveTitle, latestKingPreview, MAX_TEXT, MAX_TITLE, oneLine } from './shared.js';
 const LIST_LIMIT = 200;
 function open(scope) {
     if (scope.kind === 'other')
@@ -65,8 +65,8 @@ export async function listRequests(deps, scope, user, query = {}) {
     await mayRead(deps, user);
     const { store, config } = deps;
     const pr = scope.kind === 'preview' ? scope.pr : query.pr;
-    const rows = await store.listRequests({ open: query.open, pr });
-    return rows.slice(0, LIST_LIMIT).map((r) => summary(r, config));
+    const rows = await store.listRequests({ open: query.open, pr, limit: LIST_LIMIT });
+    return rows.map((r) => summary(r, config));
 }
 /** For the Request button's badge; on a preview it counts that PR's only. */
 export async function waitingCount(deps, scope, user) {
@@ -157,6 +157,8 @@ export async function addAdminEvent(deps, scope, user, id, input) {
         throw new RequestError(400, 'Unknown action.');
     if (input.kind === 'approve' && !canApprove(scope))
         throw new RequestError(403, `Send to production from ${deps.config.siteName}, not from a preview.`);
+    if (scope.kind === 'preview' && !PREVIEW_KINDS.includes(input.kind))
+        throw new RequestError(403, `Do that on ${deps.config.siteName}, not from a preview.`);
     await mayWrite(deps, user);
     const text = checkText(input.text);
     if ((input.kind === 'comment' || input.kind === 'answer' || input.kind === 'more') && !text && !input.files.length)
@@ -186,6 +188,12 @@ export async function addAdminEvent(deps, scope, user, id, input) {
         throw new RequestError(409, 'Someone else changed this request just now. Reload and try again.');
     let files = [];
     try {
+        // The status alone doesn't say that no newer preview arrived since step 1.
+        if (input.kind === 'approve') {
+            const now = await getRequest(deps, scope, user, id);
+            if (latestKingPreview(now.events) !== input.preview)
+                throw new RequestError(409, 'There is a newer preview. Reload the page and look at it before sending.');
+        }
         files = await upload(deps.store, checked);
         await deps.store.appendEvent(id, { kind: input.kind, body: body || null, author: authorRef(user), files });
     }

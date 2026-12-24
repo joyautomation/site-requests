@@ -61,7 +61,8 @@ export function memoryStore(now: () => string = () => new Date().toISOString()):
 				.filter((r) => q.pr === undefined || r.pr_number === q.pr)
 				.filter((r) => q.waitingOn === undefined || r.waiting_on === q.waitingOn)
 				.filter((r) => q.brand === undefined || r.brand === q.brand)
-				.sort((a, b) => at(b).localeCompare(at(a)));
+				.sort((a, b) => at(b).localeCompare(at(a)))
+				.slice(0, q.limit);
 			return structuredClone(rows);
 		},
 		async getRequest(id) {

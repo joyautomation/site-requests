@@ -106,6 +106,56 @@ describe('uploads', () => {
 	});
 });
 
+describe('what a preview is told', () => {
+	it('gets no email or name from session', async () => {
+		const { call } = await api();
+		expect(await (await call('session', '/admin/api/session', PREVIEW_57)).json()).toEqual({ admin: true, waiting: 1 });
+		expect(await (await call('session', '/admin/api/session', null)).json()).toMatchObject({ email: ADMIN.email, name: ADMIN.name });
+	});
+	it('rejects ?pr=0 rather than let a store read it as every PR', async () => {
+		const { call } = await api();
+		expect((await call('list', '/admin/api/requests?pr=0', null)).status).toBe(400);
+	});
+});
+
+describe('a preview deployment', () => {
+	it('answers 404 from every handler without the hook, before auth or the store', async () => {
+		const h = await harness();
+		const admin = vi.fn(async () => ADMIN);
+		const handlers = createRequestApi({
+			store: h.deps.store,
+			auth: { ...h.deps.auth, admin, approvers: async () => ({ allow: [], deny: [] }) },
+			config: h.deps.config,
+			isPreview: true
+		});
+		for (const [name, path, init] of EVERY)
+			expect((await handlers[name]({ request: new Request(`${MAIN}${path}`, init), params: { id: h.id } })).status).toBe(404);
+		expect(admin).not.toHaveBeenCalled();
+		expect(h.calls).toEqual([]);
+	});
+});
+
+describe('a body with no declared length', () => {
+	const chunked = (type: string, size: number) => {
+		let sent = 0;
+		let cancelled = false;
+		const body = new ReadableStream({
+			pull: (c) => (sent >= size ? c.close() : (c.enqueue(new Uint8Array(65536)), void (sent += 65536))),
+			cancel: () => void (cancelled = true)
+		});
+		const request = new Request(MAIN, { method: 'POST', headers: { 'content-type': type }, body, duplex: 'half' } as RequestInit);
+		return { request, read: () => sent, cancelled: () => cancelled };
+	};
+	it('stops reading at the cap and answers 413', async () => {
+		for (const type of ['application/json', 'multipart/form-data; boundary=x']) {
+			const s = chunked(type, 100 * 1048576);
+			expect(await code(formOf(s.request, 'x', 1048576))).toBe(413);
+			expect(s.read()).toBeLessThan(2 * 1048576);
+			expect(s.cancelled()).toBe(true);
+		}
+	});
+});
+
 describe('a bad config', () => {
 	it('throws at start-up, for the handlers and the hook', async () => {
 		const { h } = await api();

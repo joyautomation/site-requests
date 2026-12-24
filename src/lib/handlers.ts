@@ -19,13 +19,19 @@ import type { AuthedUser, RequestAuth, RequestStore } from './store.js';
 
 type ApiEvent = { request: Request; params: Partial<Record<string, string>> };
 
-export type ApiConfig<E> = { store: RequestStore; auth: RequestAuth<E>; config: flows.FlowConfig };
+export type ApiConfig<E> = {
+	store: RequestStore;
+	auth: RequestAuth<E>;
+	config: flows.FlowConfig;
+	/** True on a preview deployment: every handler answers 404, whether or not the hook is in place. */
+	isPreview?: boolean;
+};
 
 const PRIVATE = { 'cache-control': 'private, no-store' };
 const fail = (status: number, error: string) => Response.json({ ok: false, error }, { status, headers: PRIVATE });
 const ok = (body: object) => Response.json(body, { headers: PRIVATE });
 
-export function createRequestApi<E extends ApiEvent>({ store, auth, config }: ApiConfig<E>) {
+export function createRequestApi<E extends ApiEvent>({ store, auth, config, isPreview }: ApiConfig<E>) {
 	const deps: flows.Deps = { store, auth, config };
 	checkOrigins(config);
 
@@ -33,6 +39,7 @@ export function createRequestApi<E extends ApiEvent>({ store, auth, config }: Ap
 		(fn: (event: E, scope: Scope, user: AuthedUser) => Promise<Response>) =>
 		async (event: E): Promise<Response> => {
 			try {
+				if (isPreview) return fail(404, 'Not found');
 				const scope = scopeOf(event.request, config);
 				if (scope.kind === 'other') return fail(403, 'Requests from this origin are not allowed.');
 				const user = await auth.admin(event);
@@ -48,12 +55,16 @@ export function createRequestApi<E extends ApiEvent>({ store, auth, config }: Ap
 	return {
 		session: handler(async (_event, scope, user) => {
 			const waiting = await flows.waitingCount(deps, scope, user);
-			const body: Session = { admin: true, email: user.email, name: user.name, waiting };
+			// The PR's own code can read a preview's answer, so it gets no identity.
+			const body: Session =
+				scope.kind === 'main' ? { admin: true, email: user.email, name: user.name, waiting } : { admin: true, waiting };
 			return ok(body);
 		}),
 		list: handler(async ({ request }, scope, user) => {
 			const q = new URL(request.url).searchParams;
 			const pr = /^\d{1,6}$/.test(q.get('pr') ?? '') ? Number(q.get('pr')) : undefined;
+			// A store may read 0 as "no filter".
+			if (pr === 0) return fail(400, 'No such pull request.');
 			return ok({ requests: await flows.listRequests(deps, scope, user, { open: q.get('open') === '1', pr }) });
 		}),
 		file: handler(async ({ request }, scope, user) => {

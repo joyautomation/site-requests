@@ -55,6 +55,7 @@ export type ListQuery = {
     pr?: number;
     waitingOn?: WaitingOn;
     brand?: string | null;
+    limit?: number;
 };
 /**
  * Append-only: there is no way to change or delete an event. Status starts at
@@ -65,7 +66,7 @@ export interface RequestStore {
     createRequest(request: NewRequest, filed: Omit<NewEvent, 'kind'>): Promise<{
         id: string;
     }>;
-    /** Newest activity first. `open` leaves out reverted, dropped and declined. */
+    /** Newest activity first, at most `limit`. `open` leaves out reverted, dropped and declined. */
     listRequests(query: ListQuery): Promise<StoredRequest[]>;
     /** All events, oldest first (ties keep the order written). Null for an unknown or malformed id. */
     getRequest(id: string): Promise<{
@@ -108,7 +109,8 @@ export interface RequestStore {
 export interface RequestAuth<Context = Request> {
     /** The signed-in admin, or null (401). */
     admin(context: Context): Promise<AuthedUser | null>;
-    /** Re-checks a user against the source of truth before every write: why they are refused, or null. */
+    /** Re-checks a user against the source of truth before every write: why they are refused, or null.
+     *  The reason is shown to that user. */
     reject(user: AuthedUser): Promise<string | null>;
     /** The king's author id. An event is the king's when its author id is this one, never by email or name. */
     kingId(): Promise<string>;

@@ -100,6 +100,42 @@ describe('addAdminEvent: write order', () => {
 	});
 });
 
+describe('a newer preview arriving during an approve', () => {
+	const newer = (h: Awaited<ReturnType<typeof harness>>) =>
+		h.real.appendEvent(h.id, { kind: 'preview', body: previewBody('b'.repeat(40), ''), author: KING, files: [] });
+
+	it('is a 409 that puts the status back, with no approve written', async () => {
+		const h = await harness();
+		h.fail.beforeCas = async () => void (await newer(h));
+		expect(await code(act(h, 'approve', { files: [PNG()], preview: h.latest }))).toBe(409);
+		expect(h.writes()).toEqual(['casStatus', 'casStatus']);
+		expect(await h.status()).toBe('preview');
+		expect((await h.events()).some((e) => e.kind === 'approve')).toBe(false);
+	});
+	it('leaves a way out of shipping: more changes or drop', async () => {
+		for (const [kind, to] of [['more', 'working'], ['drop', 'dropped']] as const) {
+			const h = await harness({ status: 'shipping' });
+			expect(await code(act(h, kind, { text: 'x' }))).toBe(200);
+			expect(await h.status()).toBe(to);
+		}
+	});
+});
+
+describe('what a preview may post', () => {
+	it('comment, answer, more and drop only', async () => {
+		for (const [kind, status] of [['revert', 'live'], ['reopen', 'dropped']] as const) {
+			const h = await harness({ status });
+			expect(await code(act(h, kind, {}, pr(57)))).toBe(403);
+			expect(h.calls).toEqual([]);
+			expect(await code(act(h, kind))).toBe(200);
+		}
+		for (const [kind, status] of [['comment', 'preview'], ['answer', 'question'], ['more', 'preview'], ['drop', 'preview']] as const) {
+			const h = await harness({ status });
+			expect(await code(act(h, kind, { text: 'x' }, pr(57)))).toBe(200);
+		}
+	});
+});
+
 describe('two admins at once', () => {
 	it('lets one of an approve and a "more" through, with one event and no upload left over', async () => {
 		const h = await harness();

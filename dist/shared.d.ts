@@ -22,6 +22,8 @@ export declare const STATUS_LABEL: Record<Status, string>;
 /** What an admin can post from the site. */
 export declare const ADMIN_KINDS: readonly ["comment", "answer", "more", "approve", "drop", "revert", "reopen"];
 export type AdminKind = (typeof ADMIN_KINDS)[number];
+/** All a preview's bar may post: the PR's own code runs there, so it can't revert or reopen. */
+export declare const PREVIEW_KINDS: readonly AdminKind[];
 /** What the king posts (the king CLI), shown in the same timeline. */
 export declare const KING_KINDS: readonly ["status", "question", "reply", "preview", "live", "declined"];
 export type EventKind = 'filed' | AdminKind | (typeof KING_KINDS)[number];
@@ -49,10 +51,14 @@ export declare const TITLE_CUT = 80;
  *  sentence when shorter, cut near TITLE_CUT on a word boundary. Same rule as
  *  Queen's request composer. */
 export declare function deriveTitle(text: string, files?: string[], cut?: number): string;
+/** Oldest first. A tie in time keeps the order given, which for a store is the order written.
+ *  The pin and ship-check both order events this way, so they can't disagree. */
+export declare const inOrder: <E extends {
+    date_created: string;
+}>(events: E[]) => E[];
 /** The id of the king's latest `preview` event: the one an approve is for.
  *  The page sends it with Send to production, and the server refuses (409)
- *  unless it is still the latest. Events come oldest first; on a tie in
- *  time the later one in the list wins. */
+ *  unless it is still the latest. */
 export declare function latestKingPreview(events: {
     id: string;
     kind: string;
@@ -92,9 +98,10 @@ export type RequestDetail = RequestSummary & {
     where: string | null;
     ui: boolean;
 };
+/** A preview origin is told no email or name. */
 export type Session = {
     admin: true;
-    email: string;
-    name: string | null;
+    email?: string;
+    name?: string | null;
     waiting: number;
 };

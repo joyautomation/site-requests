@@ -17,11 +17,13 @@ import { checkOrigins, scopeOf } from './scope.js';
 const PRIVATE = { 'cache-control': 'private, no-store' };
 const fail = (status, error) => Response.json({ ok: false, error }, { status, headers: PRIVATE });
 const ok = (body) => Response.json(body, { headers: PRIVATE });
-export function createRequestApi({ store, auth, config }) {
+export function createRequestApi({ store, auth, config, isPreview }) {
     const deps = { store, auth, config };
     checkOrigins(config);
     const handler = (fn) => async (event) => {
         try {
+            if (isPreview)
+                return fail(404, 'Not found');
             const scope = scopeOf(event.request, config);
             if (scope.kind === 'other')
                 return fail(403, 'Requests from this origin are not allowed.');
@@ -40,12 +42,16 @@ export function createRequestApi({ store, auth, config }) {
     return {
         session: handler(async (_event, scope, user) => {
             const waiting = await flows.waitingCount(deps, scope, user);
-            const body = { admin: true, email: user.email, name: user.name, waiting };
+            // The PR's own code can read a preview's answer, so it gets no identity.
+            const body = scope.kind === 'main' ? { admin: true, email: user.email, name: user.name, waiting } : { admin: true, waiting };
             return ok(body);
         }),
         list: handler(async ({ request }, scope, user) => {
             const q = new URL(request.url).searchParams;
             const pr = /^\d{1,6}$/.test(q.get('pr') ?? '') ? Number(q.get('pr')) : undefined;
+            // A store may read 0 as "no filter".
+            if (pr === 0)
+                return fail(400, 'No such pull request.');
             return ok({ requests: await flows.listRequests(deps, scope, user, { open: q.get('open') === '1', pr }) });
         }),
         file: handler(async ({ request }, scope, user) => {
