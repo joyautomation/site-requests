@@ -22,6 +22,9 @@ export type HookConfig = OriginConfig & {
 type HookEvent = {
     url: URL;
     request: Request;
+    route?: {
+        id: string | null;
+    };
 };
 export type Hook = <E extends HookEvent>(input: {
     event: E;

@@ -13,3 +13,15 @@ describe('the core is framework and site agnostic', () => {
 		}
 	});
 });
+
+describe('the UI carries no server code', () => {
+	it('imports nothing beyond shared, scope, its own folder and svelte', () => {
+		const ui = new URL('svelte/', dir);
+		for (const f of readdirSync(ui, { encoding: 'utf8' })) {
+			const src = readFileSync(new URL(f, ui), 'utf8');
+			const from = [...src.matchAll(/(?:from|import\()\s*'([^']+)'/g)].map((m) => m[1]);
+			const bad = from.filter((s) => !/^(svelte(\/.*)?|\.\/[\w.]+|\.\.\/(shared|scope)\.js)$/.test(s));
+			expect([f, bad]).toEqual([f, []]);
+		}
+	});
+});

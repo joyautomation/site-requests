@@ -296,7 +296,7 @@
 		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		border-radius: var(--rounded-md, 0.5rem);
 		background: var(--theme-background, Canvas);
-		color: var(--theme-neutral-900, inherit);
+		color: var(--theme-neutral-900, CanvasText);
 		&::backdrop {
 			background: rgb(0 0 0 / 0.5);
 		}

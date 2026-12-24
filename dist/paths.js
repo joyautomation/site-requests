@@ -18,6 +18,8 @@ export const isAdminPath = (pathname) => {
     const p = routePath(pathname);
     return p === '/admin' || p.startsWith('/admin/');
 };
+/** A SvelteKit route id without its (group) folders, so it compares like a path. */
+export const routeIdPath = (id) => id.replace(/\/\([^/]*\)/g, '') || '/';
 /** Filing a request and posting to one: where the big bodies may go. */
 export const isRequestsApi = (pathname) => {
     const p = routePath(pathname);

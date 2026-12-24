@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import Button from './Button.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { fileUrl, getRequest, postEvent } from './api.js';
@@ -26,8 +26,11 @@
 	let picker = $state<HTMLInputElement>();
 
 	async function load() {
+		const wanted = id;
 		try {
-			const r = await getRequest(id);
+			const r = await getRequest(wanted);
+			// The id moved on while this was loading: a late answer must not show under it.
+			if (wanted !== id) return;
 			req = r.request;
 			events = r.events;
 			error = '';
@@ -35,7 +38,20 @@
 			error = e instanceof Error ? e.message : String(e);
 		}
 	}
-	onMount(load);
+	// Another request can be opened in this same component: drop the old one before loading,
+	// so no button ever acts on a request other than the one shown.
+	$effect(() => {
+		id;
+		untrack(() => {
+			req = null;
+			events = [];
+			text = '';
+			files = [];
+			confirming = null;
+			error = '';
+			load();
+		});
+	});
 
 	const status = $derived(req?.status);
 	const actions = $derived(status ? actionsFor(status) : []);

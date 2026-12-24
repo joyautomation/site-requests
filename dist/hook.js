@@ -5,7 +5,7 @@
  * It has the shape of a SvelteKit `Handle` without importing SvelteKit; put it
  * first in the site's `sequence`.
  */
-import { isAdminPath, isPackageApi, isRequestsApi, routePath } from './paths.js';
+import { isAdminPath, isPackageApi, isRequestsApi, routeIdPath, routePath } from './paths.js';
 import { checkOrigins, previewPattern } from './scope.js';
 export const MAX_OTHER_BODY = 1024 * 1024;
 export const PREVIEW_ROBOTS_TAG = 'noindex, nofollow';
@@ -65,10 +65,15 @@ export function createHook(config) {
     return async ({ event, resolve }) => {
         const { pathname } = event.url;
         const { method, headers } = event.request;
-        const origin = config.isPreview ? null : corsOrigin(pathname, headers, config);
+        // The path and the route SvelteKit matched are both asked: either one saying
+        // "admin" is enough to shut or shield it, and CORS needs both to agree.
+        const routed = event.route?.id ? routeIdPath(event.route.id) : null;
+        const admin = isAdminPath(pathname) || (routed !== null && isAdminPath(routed));
+        const ours = routed === null || isPackageApi(routed);
+        const origin = config.isPreview || !ours ? null : corsOrigin(pathname, headers, config);
         const answer = async () => {
             // A preview runs the PR's own code, so nobody signs in on one.
-            if (config.isPreview && isAdminPath(pathname))
+            if (config.isPreview && admin)
                 return plain(404, 'Not found');
             const large = config.allowLargeBody?.(routePath(pathname));
             const max = config.maxOtherBody ?? MAX_OTHER_BODY;
@@ -91,7 +96,7 @@ export function createHook(config) {
             if (config.isPreview)
                 h.set('x-robots-tag', PREVIEW_ROBOTS_TAG);
             // A preview is same-site, so it could otherwise frame the approve page and collect the clicks.
-            if (isAdminPath(pathname))
+            if (admin)
                 addNoFrame(h);
             if (origin)
                 for (const [k, v] of Object.entries(corsHeaders(origin)))

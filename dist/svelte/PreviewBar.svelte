@@ -143,7 +143,7 @@
 		z-index: 60;
 		box-sizing: border-box;
 		background: var(--theme-neutral-100, color-mix(in srgb, CanvasText 6%, Canvas));
-		color: var(--theme-neutral-900, inherit);
+		color: var(--theme-neutral-900, CanvasText);
 		border: 1px solid var(--theme-neutral-300, color-mix(in srgb, CanvasText 22%, Canvas));
 		font-size: 0.9rem;
 	}

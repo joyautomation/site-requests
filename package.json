@@ -31,7 +31,8 @@
     "build": "svelte-package -i src/lib -o dist && publint",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "verify:dist": "pnpm build && git diff --exit-code -- dist"
+    "verify:dist": "pnpm build && git diff --exit-code -- dist",
+    "demo": "cd demo && vite dev"
   },
   "peerDependencies": {
     "svelte": "^5.0.0",
@@ -50,6 +51,7 @@
     "@sveltejs/package": "^3.0.3",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "@types/node": "^24.13.6",
+    "playwright": "~1.63.0",
     "publint": "^0.3.25",
     "svelte": "^5.57.1",
     "svelte-check": "^4.8.2",
