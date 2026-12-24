@@ -7,3 +7,6 @@ export * from './store.js';
 export * from './memory-store.js';
 // The flows are not exported: a site reaches them through the handlers, which work out the Scope.
 export { safePreviewUrl } from './flows.js';
+export { createRequestApi } from './handlers.js';
+export { createHook } from './hook.js';
+export { isAdminPath, isPackageApi } from './paths.js';

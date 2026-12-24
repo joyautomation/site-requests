@@ -8,48 +8,6 @@
 import { describe, it } from 'vitest';
 
 
-describe('PR 3: handlers and hook', () => {
-	it.todo('every handler answers 401 with no admin, before any store call');
-	it.todo('handlers work out the scope themselves: tested with real Requests and no hook installed');
-	it.todo('a write from an unknown or missing Origin is refused without relying on the site');
-	describe('#57 site-requests-routes.test.ts', () => {
-		it.todo('forces the list to its own PR, whatever ?pr= says');
-		it.todo('lets a same-origin list choose ?pr=, or none');
-		it.todo('refuses to file a new request (403) before reading the body');
-		it.todo('refuses to show another PR\'s request (403); same-origin sees it');
-	});
-	describe('#57 hooks.test.ts', () => {
-		it.todo('answers 404 for every /admin page and API, before any route runs');
-		it.todo('serves the rest of the site');
-		it.todo('answers 413 to a big or chunked body outside the requests API');
-		it.todo('lets the requests API take a big body on the main site');
-	});
-	describe('#57 body-limit.test.ts', () => {
-		it.todo('refuses a declared body over 1 MB anywhere but the requests API');
-		it.todo('refuses a chunked body (no length) and a length that is not a number');
-		it.todo('passes a POST with no body at all (the shop-refresh CronJob\'s bare curl -X POST)');
-		it.todo('leaves the requests API to its own caps, chunked included');
-		it.todo('never looks at reads');
-	});
-	describe('#57 no-frame.test.ts', () => {
-		it.todo('matches /admin and everything under it, pages and API');
-		it.todo('decodes the path the way SvelteKit does before matching routes');
-		it.todo('leaves other paths alone, look-alikes included');
-		it.todo('forbids framing and keeps a CSP already there');
-	});
-	describe('#57 preview-cors.test.ts', () => {
-		it.todo('allows preview origins on the admin API only');
-		it.todo('refuses look-alikes and other hosts');
-		it.todo('needs no CORS for same-origin calls');
-	});
-	describe('#57 admin-api.test.ts', () => {
-		it.todo('keeps every field the bar sends, preview included');
-		it.todo('takes files up to 15 MB in all, as base64');
-		it.todo('refuses (413) more than 15 MB of files, even when the body would fit the old cap');
-		it.todo('refuses (413) a declared length over the JSON cap before reading');
-	});
-});
-
 describe('PR 4: Svelte UI', () => {
 	describe('#57 preview-bar.test.ts', () => {
 		it.todo('stops at 15 MB in all and says why');
