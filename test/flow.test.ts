@@ -100,6 +100,20 @@ describe('addAdminEvent: write order', () => {
 	});
 });
 
+describe('two admins at once', () => {
+	it('lets one of an approve and a "more" through, with one event and no upload left over', async () => {
+		const h = await harness();
+		const before = (await h.events()).length;
+		const results = await Promise.all([
+			code(act(h, 'approve', { files: [PNG()], preview: h.latest })),
+			code(act(h, 'more', { files: [PNG()] }))
+		]);
+		expect(results.sort()).toEqual([200, 409]);
+		expect(await h.events()).toHaveLength(before + 1);
+		expect(h.writes().filter((c) => c === 'putFile')).toHaveLength(1);
+	});
+});
+
 describe('who may write', () => {
 	const writes = (h: Awaited<ReturnType<typeof harness>>, user: typeof ADMIN) => [
 		act(h, 'more', { text: 'x' }, MAIN, user),
@@ -150,28 +164,38 @@ describe('reading', () => {
 	it('preview origin: the list is forced to its PR whatever was asked (flow level)', async () => {
 		const h = await harness();
 		await fileRequest(h.deps, MAIN, ADMIN, { text: 'another', files: [] });
-		expect((await listRequests(h.deps, pr(57), { pr: 58 })).map((r) => r.id)).toEqual([h.id]);
-		expect(await listRequests(h.deps, pr(58), { pr: 57 })).toEqual([]);
-		expect(await listRequests(h.deps, MAIN)).toHaveLength(2);
-		expect(await code(listRequests(h.deps, other))).toBe(403);
+		expect((await listRequests(h.deps, pr(57), ADMIN, { pr: 58 })).map((r) => r.id)).toEqual([h.id]);
+		expect(await listRequests(h.deps, pr(58), ADMIN, { pr: 57 })).toEqual([]);
+		expect(await listRequests(h.deps, MAIN, ADMIN)).toHaveLength(2);
+		expect(await code(listRequests(h.deps, other, ADMIN))).toBe(403);
 	});
 	it("preview origin: another PR's request is 403, a missing one 404", async () => {
 		const h = await harness();
-		expect(await code(getRequest(h.deps, pr(58), h.id))).toBe(403);
-		expect(await code(getRequest(h.deps, other, h.id))).toBe(403);
-		expect(await code(getRequest(h.deps, MAIN, MISSING))).toBe(404);
-		expect((await getRequest(h.deps, pr(57), h.id)).request.id).toBe(h.id);
+		expect(await code(getRequest(h.deps, pr(58), ADMIN, h.id))).toBe(403);
+		expect(await code(getRequest(h.deps, other, ADMIN, h.id))).toBe(403);
+		expect(await code(getRequest(h.deps, MAIN, ADMIN, MISSING))).toBe(404);
+		expect((await getRequest(h.deps, pr(57), ADMIN, h.id)).request.id).toBe(h.id);
 	});
 	it('a king event is told by the author id, not the name or email', async () => {
 		const h = await harness();
 		await h.real.appendEvent(h.id, { kind: 'reply', body: 'x', author: { ...ADMIN, email: KING.email, name: 'King' }, files: [] });
-		const { events } = await getRequest(h.deps, MAIN, h.id);
+		const { events } = await getRequest(h.deps, MAIN, ADMIN, h.id);
 		expect(events.map((e) => e.king)).toEqual([false, true, true, false]);
 	});
 	it("counts only its own PR's waiting requests on a preview", async () => {
 		const h = await harness();
 		expect(await waitingCount(h.deps, pr(57), ADMIN)).toBe(1);
 		expect(await waitingCount(h.deps, pr(58), ADMIN)).toBe(0);
+	});
+});
+
+describe('reads need an admin', () => {
+	it('refuses the king and a non-admin on list, get and file, before the store', async () => {
+		const h = await harness();
+		for (const user of [KING, { ...KING, role: 'admin' as const }, { ...ADMIN, role: 'king' as const }])
+			for (const p of [listRequests(h.deps, MAIN, user), getRequest(h.deps, MAIN, user, h.id), fetchFile(h.deps, MAIN, user, MISSING)])
+				expect(await code(p)).toBe(403);
+		expect(h.calls).toEqual([]);
 	});
 });
 
@@ -186,18 +210,18 @@ describe('fetchFile', () => {
 	});
 	it('answers a request file with the sandbox headers, and nothing else', async () => {
 		const { h, file } = await withFile();
-		const res = (await fetchFile(h.deps, MAIN, file))!;
+		const res = (await fetchFile(h.deps, MAIN, ADMIN, file))!;
 		expect(res.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
 		expect(res.headers.get('x-content-type-options')).toBe('nosniff');
 		expect((await res.arrayBuffer()).byteLength).toBe(12);
 		const loose = await h.real.putFile({ name: 'a.png', type: 'image/png', bytes: new Uint8Array(1) });
-		for (const id of [loose, MISSING, 'nope']) expect(await fetchFile(h.deps, MAIN, id)).toBeNull();
-		expect(await code(fetchFile(h.deps, other, file))).toBe(403);
+		for (const id of [loose, MISSING, 'nope']) expect(await fetchFile(h.deps, MAIN, ADMIN, id)).toBeNull();
+		expect(await code(fetchFile(h.deps, other, ADMIN, file))).toBe(403);
 	});
 	it('gives a preview origin only files of its own PR', async () => {
 		const { h, file } = await withFile();
-		expect(await fetchFile(h.deps, pr(57), file)).not.toBeNull();
-		expect(await fetchFile(h.deps, pr(58), file)).toBeNull();
+		expect(await fetchFile(h.deps, pr(57), ADMIN, file)).not.toBeNull();
+		expect(await fetchFile(h.deps, pr(58), ADMIN, file)).toBeNull();
 	});
 });
 

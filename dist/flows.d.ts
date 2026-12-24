@@ -15,13 +15,13 @@ export type Deps = {
 /** Only a link to the site, a listed origin or a preview host reaches the page. */
 export declare function safePreviewUrl(url: string | null | undefined, config: FlowConfig): string | null;
 /** A preview always gets its own PR's requests, whatever `pr` asks. */
-export declare function listRequests({ store, config }: Deps, scope: Scope, query?: {
+export declare function listRequests(deps: Deps, scope: Scope, user: AuthedUser, query?: {
     open?: boolean;
     pr?: number;
 }): Promise<RequestSummary[]>;
 /** For the Request button's badge; on a preview it counts that PR's only. */
 export declare function waitingCount(deps: Deps, scope: Scope, user: AuthedUser): Promise<number>;
-export declare function getRequest({ store, auth, config }: Deps, scope: Scope, id: string): Promise<{
+export declare function getRequest(deps: Deps, scope: Scope, user: AuthedUser, id: string): Promise<{
     request: RequestDetail;
     events: TimelineEvent[];
 }>;
@@ -54,4 +54,4 @@ export declare function addAdminEvent(deps: Deps, scope: Scope, user: AuthedUser
 }>;
 /** A request's file as a sandboxed response, or null (404). Only files on an
  *  event; a preview gets only those of its own PR's request. */
-export declare function fetchFile({ store }: Deps, scope: Scope, fileId: string): Promise<Response | null>;
+export declare function fetchFile(deps: Deps, scope: Scope, user: AuthedUser, fileId: string): Promise<Response | null>;

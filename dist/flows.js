@@ -13,11 +13,15 @@ function open(scope) {
     if (scope.kind === 'other')
         throw new RequestError(403, 'Requests from this origin are not allowed.');
 }
-/** Before every write: an admin (never the king), re-checked against the source of truth. */
-async function mayWrite({ auth }, user) {
+/** Every read: a signed-in admin, never the king. */
+async function mayRead({ auth }, user) {
     if (user.role !== 'admin' || user.id === (await auth.kingId()))
         throw new RequestError(403, 'Only an admin can do that.');
-    const why = await auth.reject(user);
+}
+/** Before every write: an admin (never the king), re-checked against the source of truth. */
+async function mayWrite(deps, user) {
+    await mayRead(deps, user);
+    const why = await deps.auth.reject(user);
     if (why !== null)
         throw new RequestError(403, why);
 }
@@ -56,8 +60,10 @@ const timeline = (e, kingId) => ({
     files: e.files
 });
 /** A preview always gets its own PR's requests, whatever `pr` asks. */
-export async function listRequests({ store, config }, scope, query = {}) {
+export async function listRequests(deps, scope, user, query = {}) {
     open(scope);
+    await mayRead(deps, user);
+    const { store, config } = deps;
     const pr = scope.kind === 'preview' ? scope.pr : query.pr;
     const rows = await store.listRequests({ open: query.open, pr });
     return rows.slice(0, LIST_LIMIT).map((r) => summary(r, config));
@@ -70,8 +76,10 @@ export async function waitingCount(deps, scope, user) {
         return deps.store.waitingCount();
     return (await deps.store.listRequests({ pr: scope.pr, waitingOn: 'admin' })).length;
 }
-export async function getRequest({ store, auth, config }, scope, id) {
+export async function getRequest(deps, scope, user, id) {
     open(scope);
+    await mayRead(deps, user);
+    const { store, auth, config } = deps;
     const found = await store.getRequest(id);
     if (!found)
         throw new RequestError(404, 'No such request.');
@@ -153,7 +161,7 @@ export async function addAdminEvent(deps, scope, user, id, input) {
     const text = checkText(input.text);
     if ((input.kind === 'comment' || input.kind === 'answer' || input.kind === 'more') && !text && !input.files.length)
         throw new RequestError(400, 'Write something or attach a screenshot.');
-    const cur = await getRequest(deps, scope, id);
+    const cur = await getRequest(deps, scope, user, id);
     const was = { status: cur.request.status, waiting_on: cur.request.waiting_on };
     const next = afterAdmin(input.kind, was.status);
     if (!next)
@@ -197,8 +205,10 @@ export async function addAdminEvent(deps, scope, user, id, input) {
 }
 /** A request's file as a sandboxed response, or null (404). Only files on an
  *  event; a preview gets only those of its own PR's request. */
-export async function fetchFile({ store }, scope, fileId) {
+export async function fetchFile(deps, scope, user, fileId) {
     open(scope);
+    await mayRead(deps, user);
+    const { store } = deps;
     const file = await store.getFile(fileId);
     if (!file)
         return null;

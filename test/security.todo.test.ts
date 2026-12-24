@@ -9,6 +9,8 @@ import { describe, it } from 'vitest';
 
 
 describe('PR 3: handlers and hook', () => {
+	it.todo('every handler answers 401 with no admin, before any store call');
+	it.todo('handlers work out the scope themselves: tested with real Requests and no hook installed');
 	it.todo('a write from an unknown or missing Origin is refused without relying on the site');
 	describe('#57 site-requests-routes.test.ts', () => {
 		it.todo('forces the list to its own PR, whatever ?pr= says');

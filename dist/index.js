@@ -5,4 +5,5 @@ export * from './files.js';
 export * from './scope.js';
 export * from './store.js';
 export * from './memory-store.js';
-export * from './flows.js';
+// The flows are not exported: a site reaches them through the handlers, which work out the Scope.
+export { safePreviewUrl } from './flows.js';
