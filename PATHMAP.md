@@ -11,6 +11,12 @@ then apply that diff here by hand.
 | src/lib/site-requests/agent.ts | src/lib/agent.ts |
 | src/lib/server/site-requests-agent.test.ts | test/agent.test.ts |
 | src/lib/server/site-requests.test.ts | test/files.test.ts |
+| src/lib/requests/{PreviewBar,RequestButton,RequestDialog,StatusBadge}.svelte | src/lib/svelte/ |
+| src/lib/requests/{ui.ts,composer.svelte.ts,api.ts} | src/lib/svelte/ |
+| src/lib/requests/preview-bar.test.ts | test/preview-bar.test.ts |
+| src/routes/admin/(auth)/requests/+page.svelte | src/lib/svelte/RequestList.svelte |
+| src/routes/admin/(auth)/requests/[id]/+page.svelte | src/lib/svelte/RequestDetail.svelte |
+| src/lib/components/ui/Button.svelte | src/lib/svelte/Button.svelte |
 
 ## Extracts (rewritten here, no verbatim copy)
 
