@@ -33,7 +33,7 @@
 
 		{#each [{ name: 'Open', list: open }, { name: 'Closed', list: closed }] as g}
 			{#if g.list.length}
-				<h3>{g.name}</h3>
+				<h2>{g.name}</h2>
 				<ul class="list">
 					{#each g.list as r (r.id)}
 						<li>
@@ -66,7 +66,8 @@
 		flex-direction: column;
 		gap: var(--spacing-unit, 0.25rem);
 	}
-	h3 {
+	h2 {
+		font-size: var(--text-lg, 1.17rem);
 		margin: calc(var(--spacing-unit, 0.25rem) * 2) 0 0;
 	}
 	.list {
