@@ -66,6 +66,80 @@ export function runStoreContract(makeStore, authors = DEFAULTS) {
             await s.appendEvent(id, { kind: 'approve', body, author: admin, files: [] });
             expect((await read(s, id)).events.at(-1).body).toBe(body);
         });
+        /** Pages until an empty page. */
+        const drain = async (s, limit, after) => {
+            const events = [];
+            for (let i = 0; i < 100; i++) {
+                const page = await s.listEvents({ after, limit });
+                expect(page.events.length).toBeLessThanOrEqual(limit);
+                after = page.cursor;
+                if (!page.events.length)
+                    return { events, cursor: page.cursor };
+                events.push(...page.events);
+            }
+            throw new Error('the feed never ran out');
+        };
+        it('feeds every request\'s events once, in write order, at any page size', async () => {
+            const s = await makeStore();
+            const a = await make(s);
+            const b = await make(s);
+            for (const [id, body] of [[a, '1'], [b, '2'], [a, '3'], [b, '4']])
+                await s.appendEvent(id, { kind: 'comment', body, author: king, files: [] });
+            for (const limit of [1, 2, 100]) {
+                const { events } = await drain(s, limit);
+                expect(events.map((e) => [e.requestId, e.kind, e.body])).toEqual([
+                    [a, 'filed', 'b'],
+                    [b, 'filed', 'b'],
+                    [a, 'comment', '1'],
+                    [b, 'comment', '2'],
+                    [a, 'comment', '3'],
+                    [b, 'comment', '4']
+                ]);
+            }
+            const [first] = (await s.listEvents({ limit: 1 })).events;
+            expect(first).toEqual({ ...(await read(s, a)).events[0], requestId: a });
+        });
+        it('returns from a cursor only what was written after it', async () => {
+            const s = await makeStore();
+            const empty = await s.listEvents({ limit: 10 });
+            expect(empty.events).toEqual([]);
+            const id = await make(s);
+            const head = await drain(s, 10, empty.cursor);
+            expect(head.events.map((e) => e.requestId)).toEqual([id]);
+            const again = await s.listEvents({ after: head.cursor, limit: 10 });
+            expect(again.events).toEqual([]);
+            const added = await s.appendEvent(id, { kind: 'comment', body: 'x', author: admin, files: [] });
+            const next = await drain(s, 10, again.cursor);
+            expect(next.events.map((e) => e.id)).toEqual([added.id]);
+            expect((await s.listEvents({ after: next.cursor, limit: 10 })).events).toEqual([]);
+        });
+        it('misses no event written while the feed is being read', async () => {
+            const s = await makeStore();
+            const id = await make(s);
+            let cursor = (await drain(s, 10)).cursor;
+            const seen = [];
+            const writes = Array.from({ length: 8 }, (_, i) => s.appendEvent(id, { kind: 'comment', body: `${i}`, author: admin, files: [] }));
+            const poll = async () => {
+                const page = await s.listEvents({ after: cursor, limit: 3 });
+                cursor = page.cursor;
+                seen.push(...page.events.map((e) => e.id));
+            };
+            await Promise.all([poll(), poll().then(poll)]);
+            const written = (await Promise.all(writes)).map((e) => e.id);
+            seen.push(...(await drain(s, 3, cursor)).events.map((e) => e.id));
+            expect([...new Set(seen)].sort()).toEqual(written.sort());
+        });
+        it('keeps a refused write out of the feed', async () => {
+            const s = await makeStore();
+            await expect(make(s, { files: [MISSING] })).rejects.toThrow();
+            expect((await s.listEvents({ limit: 10 })).events).toEqual([]);
+        });
+        it('refuses a cursor it did not make', async () => {
+            const s = await makeStore();
+            await make(s);
+            for (const after of ['nope', "' or 1=1 --", '', '-1'])
+                await expect(s.listEvents({ after, limit: 10 })).rejects.toThrow();
+        });
         it('hands out copies: changing what was read changes nothing', async () => {
             const s = await makeStore();
             const id = await make(s);
@@ -73,6 +147,8 @@ export function runStoreContract(makeStore, authors = DEFAULTS) {
             got.events[0].body = 'changed';
             got.events.pop();
             got.request.status = 'live';
+            (await s.listEvents({ limit: 1 })).events[0].body = 'changed';
+            expect((await s.listEvents({ limit: 1 })).events[0].body).toBe('b');
             const again = await read(s, id);
             expect(again.events.map((e) => e.body)).toEqual(['b']);
             expect(again.request.status).toBe('new');
