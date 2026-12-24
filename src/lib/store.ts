@@ -1,0 +1,65 @@
+/**
+ * The two adapters a site writes: where requests are stored, and who is asking.
+ * `runStoreContract` (./contract) proves a store.
+ */
+import type { EventKind, Status, WaitingOn } from './shared.js';
+
+export type AuthorRef = { id: string; email: string | null; name: string | null };
+export type AuthedUser = AuthorRef & { email: string; role: 'admin' | 'king' };
+
+export type StoredRequest = {
+	id: string;
+	title: string;
+	body: string;
+	where: string | null;
+	ui: boolean;
+	/** The storefront it is about; null for the site itself. */
+	brand: string | null;
+	status: Status;
+	waiting_on: WaitingOn;
+	date_created: string;
+	date_updated: string | null;
+	author: AuthorRef;
+	pr_number: number | null;
+	preview_url: string | null;
+};
+
+export type StoredEvent = {
+	/** A lowercase UUID: an approve names its preview event by it. */
+	id: string;
+	kind: EventKind;
+	body: string | null;
+	date_created: string;
+	author: AuthorRef;
+	files: { id: string; name: string; type: string }[];
+};
+
+export type NewRequest = Pick<StoredRequest, 'title' | 'body' | 'where' | 'ui' | 'brand'>;
+export type NewEvent = { kind: EventKind; body: string | null; author: AuthorRef; files: string[] };
+export type ListQuery = { open?: boolean; pr?: number; waitingOn?: WaitingOn; brand?: string | null };
+
+/**
+ * Append-only: there is no way to change or delete an event. Status starts at
+ * `new`, waiting on `king`, and moves only through `casStatus`.
+ */
+export interface RequestStore {
+	/** The request and its `filed` event, both or neither. */
+	createRequest(request: NewRequest, filed: Omit<NewEvent, 'kind'>): Promise<{ id: string }>;
+	/** Newest activity first. `open` leaves out reverted, dropped and declined. */
+	listRequests(query: ListQuery): Promise<StoredRequest[]>;
+	/** All events, oldest first (ties keep the order written). Null for an unknown or malformed id. */
+	getRequest(id: string): Promise<{ request: StoredRequest; events: StoredEvent[] } | null>;
+	/** Compare-and-set, atomically: true only if the status was still `expected` and was moved. */
+	casStatus(id: string, expected: Status, next: { status: Status; waiting_on: WaitingOn }): Promise<boolean>;
+	/** Throws, writing nothing, for an unknown request or a file that is unknown or already on an event. */
+	appendEvent(requestId: string, event: NewEvent): Promise<StoredEvent>;
+	setPreview(id: string, preview: { pr_number: number; preview_url: string }): Promise<void>;
+	/** Stores an upload that is on no event yet. */
+	putFile(file: { name: string; type: string; bytes: Uint8Array }): Promise<string>;
+	/** Null unless the file is on an event; `requestId` is that event's request. */
+	getFile(id: string): Promise<{ name: string; type: string; bytes: Uint8Array | ReadableStream; requestId: string } | null>;
+	/** Best effort, for uploads a failed write left behind. A file on an event is never deleted. */
+	deleteFiles(ids: string[]): Promise<void>;
+	/** How many requests wait on an admin. */
+	waitingCount(): Promise<number>;
+}

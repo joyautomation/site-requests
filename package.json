@@ -1,0 +1,31 @@
+{
+  "name": "@joyautomation/site-requests",
+  "version": "0.1.0",
+  "description": "Site requests: admins file changes from any page, the project's agent builds them, the admin approves a preview.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/joyautomation/site-requests.git" },
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./contract": { "types": "./dist/contract.d.ts", "default": "./dist/contract.js" },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "svelte-package -i src/lib -o dist && publint",
+    "check": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "verify:dist": "pnpm build && git diff --exit-code -- dist"
+  },
+  "peerDependencies": { "vitest": ">=3" },
+  "peerDependenciesMeta": { "vitest": { "optional": true } },
+  "devDependencies": {
+    "@sveltejs/package": "^3.0.3",
+    "@types/node": "^24.13.6",
+    "publint": "^0.3.25",
+    "svelte": "^5.57.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.11"
+  },
+  "packageManager": "pnpm@10.32.0"
+}

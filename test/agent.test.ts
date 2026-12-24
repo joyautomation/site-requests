@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { approvedPreviewOf, commitOf, emailList, previewBody, quoteBody, shipCheck, type ShipEvent } from '$lib/site-requests/agent';
-import { latestKingPreview, oneLine } from '$lib/site-requests/shared';
+import { approvedPreviewOf, commitOf, emailList, previewBody, quoteBody, shipCheck, type ShipEvent } from '../src/lib/agent.js';
+import { latestKingPreview, oneLine } from '../src/lib/shared.js';
 
 const SHA = 'a'.repeat(40);
 const KING = 'king-id';

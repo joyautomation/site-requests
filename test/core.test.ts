@@ -1,0 +1,15 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const dir = new URL('../src/lib/', import.meta.url);
+
+describe('the core is framework and site agnostic', () => {
+	it('imports no SvelteKit, $env, $lib or $app, and names no site or backend', () => {
+		const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+		expect(files.length).toBeGreaterThan(5);
+		for (const f of files) {
+			const src = readFileSync(new URL(f, dir), 'utf8');
+			expect([f, src.match(/\$(env|lib|app)\b|@sveltejs\/kit|joyautomation\.com|joycubed|directus/i)?.[0]]).toEqual([f, undefined]);
+		}
+	});
+});

@@ -1,9 +1,5 @@
-/**
- * Site requests, the agent's pure pieces (docs/site-requests.md, Agent side).
- * scripts/requests.ts runs them under plain `node`, so this file imports only
- * ./shared.ts (by its .ts path) and nothing from $lib or $env.
- */
-import { oneLine } from './shared.ts';
+/** Site requests, the agent's pure pieces: ship-check and safe printing. */
+import { oneLine } from './shared.js';
 
 /** The first line of a king `preview` event: the commit the preview shows. */
 export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
@@ -38,7 +34,7 @@ export function quoteBody(body: string | null | undefined): string[] {
 		.map((l) => `> ${l.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trimEnd()}`);
 }
 
-/** A title, email, file name or kind from Directus, as one safe line. */
+/** A title, email, file name or kind from the store, as one safe line. */
 export const safe = (s: string | null | undefined, max = 200) => oneLine(s, max);
 
 export type ShipEvent = {
@@ -46,15 +42,14 @@ export type ShipEvent = {
 	kind: string;
 	body: string | null;
 	date_created: string;
-	/** The author's Directus user id; null when unknown. */
+	/** The author's user id; null when unknown. */
 	user: string | null;
 	/** The author's email; null when unknown. Checked against the approver lists. */
 	email: string | null;
 };
 
 /** Who may approve: `allow` must name the approver's email, `deny` must not.
- *  scripts/requests.ts reads them from SITE_REQUESTS_APPROVERS and
- *  SITE_REQUESTS_DENY_APPROVERS. */
+ *  The king CLI reads them from the site's API. */
 export type Approvers = { allow: string[]; deny: string[] };
 
 /** A comma-separated list of emails from the environment: trimmed, lowercased,

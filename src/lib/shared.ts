@@ -1,5 +1,5 @@
 /**
- * Site requests: the pieces the browser and the server share (docs/site-requests.md).
+ * Site requests: the pieces the browser and the server share.
  * Pure functions and constants only, so the UI's preview and the server's
  * check can never disagree, and a test can pin them.
  */
@@ -12,7 +12,8 @@ export const MAX_FILE = 5 * 1024 * 1024;
 /** All attachments together on one post from a preview's bar. It sends them as
  *  base64 JSON (4/3 the size), so it carries less than the site's own form. */
 export const MAX_REMOTE_TOTAL = 15 * 1024 * 1024;
-export const REMOTE_TOTAL_NOTE = `From a preview, attachments can add up to ${MAX_REMOTE_TOTAL / 1048576} MB in all. Attach bigger ones on joyautomation.com.`;
+export const remoteTotalNote = (site: string) =>
+	`From a preview, attachments can add up to ${MAX_REMOTE_TOTAL / 1048576} MB in all. Attach bigger ones on ${site}.`;
 /** For the file picker. The server still sniffs every file. */
 export const ATTACH_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,application/pdf';
 
@@ -48,7 +49,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 /** What an admin can post from the site. */
 export const ADMIN_KINDS = ['comment', 'answer', 'more', 'approve', 'drop', 'revert', 'reopen'] as const;
 export type AdminKind = (typeof ADMIN_KINDS)[number];
-/** What the king posts (scripts/requests.ts), shown in the same timeline. */
+/** What the king posts (the king CLI), shown in the same timeline. */
 export const KING_KINDS = ['status', 'question', 'reply', 'preview', 'live', 'declined'] as const;
 export type EventKind = 'filed' | AdminKind | (typeof KING_KINDS)[number];
 
@@ -109,7 +110,7 @@ export function cleanWhere(raw: string | null | undefined): string {
 
 /** One line of plain text: control, format and line-separator characters
  *  (newlines, CR, ESC, bidi marks) become spaces, runs of space collapse.
- *  Titles go through this on the server and again in scripts/requests.ts, so
+ *  Titles go through this on the server and again in the king CLI, so
  *  a title can never start a new line in the agent's output. */
 export function oneLine(raw: string | null | undefined, max = Infinity): string {
 	return (raw ?? '')
@@ -164,7 +165,7 @@ export function latestKingPreview(
 	return best?.id ?? null;
 }
 
-/** API shapes (docs/site-requests.md, Endpoints). */
+/** API shapes. */
 export type RequestSummary = {
 	id: string;
 	title: string;
@@ -177,12 +178,13 @@ export type RequestSummary = {
 	preview_url: string | null;
 };
 export type RequestFile = { id: string; name: string; type: string };
-export type RequestEvent = {
+/** One line of a request's timeline. */
+export type TimelineEvent = {
 	id: string;
 	kind: EventKind;
 	body: string | null;
 	author: string | null;
-	/** True for the king bot's events. */
+	/** True for the king bot's events, decided by the server from the author id. */
 	king: boolean;
 	date_created: string;
 	files: RequestFile[];
