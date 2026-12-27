@@ -114,3 +114,7 @@ export type Session = {
     name?: string | null;
     waiting: number;
 };
+/** The first line of a king `preview` event: the commit the preview shows. */
+export declare const COMMIT_LINE: RegExp;
+/** The commit a preview event's body names, or null. Only its first line counts. */
+export declare function commitOf(body: string | null | undefined): string | null;

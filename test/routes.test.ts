@@ -17,8 +17,9 @@ async function api(user: AuthedUser | null = ADMIN) {
 	const h = await harness();
 	const handlers = createRequestApi({
 		store: h.deps.store,
-		auth: { ...h.deps.auth, admin: async () => user, approvers: async () => ({ allow: [], deny: [] }) },
-		config: h.deps.config
+		auth: { ...h.deps.auth, admin: async () => user },
+		config: h.deps.config,
+		isPreview: false
 	});
 	const call = (name: keyof typeof handlers, path: string, origin: string | null, init: RequestInit = {}, id: string = h.id) =>
 		handlers[name]({
@@ -59,10 +60,10 @@ describe('admin API routes from a preview origin', () => {
 		for (const spy of read) expect(spy).not.toHaveBeenCalled();
 		expect(h.calls).toEqual([]);
 	});
-	it("refuses to show another PR's request (403); same-origin sees it", async () => {
+	it("refuses to show another PR's request (404); same-origin sees it", async () => {
 		const { call } = await api();
 		const status = async (origin: string | null) => (await call('get', '/admin/api/requests/x', origin)).status;
-		expect(await status(PREVIEW_58)).toBe(403);
+		expect(await status(PREVIEW_58)).toBe(404);
 		expect(await status(PREVIEW_57)).toBe(200);
 		expect(await status(null)).toBe(200);
 	});
@@ -124,7 +125,7 @@ describe('a preview deployment', () => {
 		const admin = vi.fn(async () => ADMIN);
 		const handlers = createRequestApi({
 			store: h.deps.store,
-			auth: { ...h.deps.auth, admin, approvers: async () => ({ allow: [], deny: [] }) },
+			auth: { ...h.deps.auth, admin },
 			config: h.deps.config,
 			isPreview: true
 		});
@@ -161,8 +162,8 @@ describe('a bad config', () => {
 		const { h } = await api();
 		for (const bad of [{ previewHost: '.*' }, { previewHost: 'https://preview.example.com' }, { mainOrigin: 'https://example.com/' }, { mainOrigin: 'example.com' }]) {
 			const config = { ...h.deps.config, ...bad };
-			const auth = { ...h.deps.auth, admin: async () => ADMIN, approvers: async () => ({ allow: [], deny: [] }) };
-			expect(() => createRequestApi({ store: h.deps.store, auth, config })).toThrow();
+			const auth = { ...h.deps.auth, admin: async () => ADMIN };
+			expect(() => createRequestApi({ store: h.deps.store, auth, config, isPreview: false })).toThrow();
 			expect(() => createHook({ ...config, isPreview: false })).toThrow();
 		}
 	});

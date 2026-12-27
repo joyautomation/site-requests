@@ -41,7 +41,7 @@ export const requestForPr = (pr: number) =>
 	call<{ requests: RequestSummary[] }>(`/admin/api/requests?pr=${pr}`).then((r) => r.requests[0] ?? null);
 
 export const getRequest = (id: string) =>
-	call<{ request: RequestDetail; events: TimelineEvent[] }>(`/admin/api/requests/${id}`);
+	call<{ request: RequestDetail; events: TimelineEvent[] }>(`/admin/api/requests/${encodeURIComponent(id)}`);
 
 export const fileRequest = (f: FormData) =>
 	call<{ ok: true; id: string; title: string }>('/admin/api/requests', { method: 'POST', body: f });
@@ -56,7 +56,7 @@ const toBase64 = (f: File) =>
 
 /** JSON post, the only kind a cross-origin preview may send (needs a preflight). */
 export const postEventJson = async (id: string, kind: AdminKind, text: string, files: File[] = []) =>
-	call<{ ok: true; status: string }>(`/admin/api/requests/${id}/events`, {
+	call<{ ok: true; status: string }>(`/admin/api/requests/${encodeURIComponent(id)}/events`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({
@@ -73,7 +73,7 @@ export const postEvent = (id: string, kind: AdminKind, text: string, files: File
 	if (preview) f.set('preview', preview);
 	if (text.trim()) f.set('text', text);
 	for (const x of files) f.append('file', x, x.name || 'pasted');
-	return call<{ ok: true; status: string }>(`/admin/api/requests/${id}/events`, {
+	return call<{ ok: true; status: string }>(`/admin/api/requests/${encodeURIComponent(id)}/events`, {
 		method: 'POST',
 		body: f
 	});

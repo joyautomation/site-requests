@@ -9,7 +9,7 @@ export type FlowConfig = OriginConfig & {
 };
 export type Deps = {
     store: RequestStore;
-    auth: Pick<RequestAuth, 'reject' | 'kingId'>;
+    auth: Pick<RequestAuth, 'reject' | 'kingId' | 'approvers'>;
     config: FlowConfig;
 };
 /** Only a link to the site, a listed origin or a preview host reaches the page. */

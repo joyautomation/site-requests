@@ -18,7 +18,8 @@
 		siteName,
 		signInPath = '/admin/login?next=/admin/requests',
 		prUrl,
-		isDark
+		isDark,
+		commit
 	}: {
 		pr: number;
 		/** The main site's origin; every call and link goes there, never to the preview. */
@@ -28,6 +29,9 @@
 		/** The pull request's page, linked when no request belongs to this PR. */
 		prUrl?: string;
 		isDark?: () => boolean;
+		/** The commit this build shows (the site fills it from its build env). Sent on the Send to
+		 *  production link, so the request page can refuse when a newer preview came in. */
+		commit?: string;
 	} = $props();
 
 	let phase = $state<'loading' | 'signedout' | 'none' | 'ready' | 'hidden'>('loading');
@@ -120,7 +124,7 @@
 						<Button variant="ghost" disabled={busy} onclick={() => (confirming = null)}>Cancel</Button>
 					{:else}
 						{#if canMore}<Button variant="secondary" onclick={() => dialog?.open()}>{ACTION_LABEL.more}</Button>{/if}
-						{#if canShip}<Button href="{mainOrigin}/admin/requests/{req.id}">{ACTION_LABEL.approve}</Button>{/if}
+						{#if canShip}<Button href="{mainOrigin}/admin/requests/{encodeURIComponent(req.id)}{commit ? `?commit=${encodeURIComponent(commit)}` : ''}">{ACTION_LABEL.approve}</Button>{/if}
 						{#each actions as k (k)}
 							<Button variant={ACTION_META[k].tone} onclick={() => (confirming = k)}>{ACTION_LABEL[k]}</Button>
 						{/each}

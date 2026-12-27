@@ -19,7 +19,7 @@ async function call(path, init) {
 export const getSession = () => call('/admin/api/session');
 export const listRequests = (openOnly = false) => call(`/admin/api/requests${openOnly ? '?open=1' : ''}`).then((r) => r.requests);
 export const requestForPr = (pr) => call(`/admin/api/requests?pr=${pr}`).then((r) => r.requests[0] ?? null);
-export const getRequest = (id) => call(`/admin/api/requests/${id}`);
+export const getRequest = (id) => call(`/admin/api/requests/${encodeURIComponent(id)}`);
 export const fileRequest = (f) => call('/admin/api/requests', { method: 'POST', body: f });
 const toBase64 = (f) => new Promise((ok, no) => {
     const r = new FileReader();
@@ -28,7 +28,7 @@ const toBase64 = (f) => new Promise((ok, no) => {
     r.readAsDataURL(f);
 });
 /** JSON post, the only kind a cross-origin preview may send (needs a preflight). */
-export const postEventJson = async (id, kind, text, files = []) => call(`/admin/api/requests/${id}/events`, {
+export const postEventJson = async (id, kind, text, files = []) => call(`/admin/api/requests/${encodeURIComponent(id)}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -47,7 +47,7 @@ export const postEvent = (id, kind, text, files = [], preview) => {
         f.set('text', text);
     for (const x of files)
         f.append('file', x, x.name || 'pasted');
-    return call(`/admin/api/requests/${id}/events`, {
+    return call(`/admin/api/requests/${encodeURIComponent(id)}/events`, {
         method: 'POST',
         body: f
     });

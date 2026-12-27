@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 import { createRequestApi } from '$sr/handlers.js';
 import { memoryStore } from '$sr/memory-store.js';
 
@@ -12,5 +13,6 @@ export const api = createRequestApi({
 		kingId: async () => 'king',
 		approvers: async () => ({ allow: [admin.email], deny: [] })
 	},
-	config: { mainOrigin: ORIGIN, siteName: 'the demo' }
+	config: { mainOrigin: ORIGIN, siteName: 'the demo' },
+	isPreview: env.PREVIEW === '1'
 });

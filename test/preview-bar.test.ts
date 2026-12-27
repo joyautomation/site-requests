@@ -66,3 +66,21 @@ describe('request text stays text', () => {
 		for (const f of files) expect([f, /\{@html|innerHTML/.test(readFileSync(new URL(f, dir), 'utf8'))]).toEqual([f, false]);
 	});
 });
+
+describe('the request page after a refused action (review S1, S2)', () => {
+	const src = readFileSync(new URL('../src/lib/svelte/RequestDetail.svelte', import.meta.url), 'utf8');
+	it('keeps a refusal on screen: the reload after a failed act does not clear the error', () => {
+		expect(src).toMatch(/catch \(e\) \{[^}]*await load\(true\)/s);
+		expect(src).toMatch(/if \(!keepError\) error = ''/);
+	});
+	it('refuses approve when the commit the bar sent is not the latest preview', () => {
+		expect(src).toMatch(/kind === 'approve' && stale/);
+	});
+	it('names the preview in the approve confirm line', () => {
+		expect(src).toContain('commit ${latestCommit.slice(0, 7)}, to production?');
+	});
+	it('the bar sends the commit on its Send to production link', () => {
+		const bar = readFileSync(new URL('../src/lib/svelte/PreviewBar.svelte', import.meta.url), 'utf8');
+		expect(bar).toContain('?commit=${encodeURIComponent(commit)}');
+	});
+});

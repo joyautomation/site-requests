@@ -3,7 +3,7 @@
  * call's Scope (scope.ts) and there is no default. The author of anything is the
  * signed-in user, never a form field.
  */
-import { commitOf } from './agent.js';
+import { commitOf, mayApprove } from './agent.js';
 import { RequestError } from './errors.js';
 import { checkFiles, fileHeaders, type CheckedFile } from './files.js';
 import { canApprove, canFile, canSee, previewPattern, type OriginConfig, type Scope } from './scope.js';
@@ -32,7 +32,7 @@ export type FlowConfig = OriginConfig & {
 	linkOrigins?: string[];
 };
 
-export type Deps = { store: RequestStore; auth: Pick<RequestAuth, 'reject' | 'kingId'>; config: FlowConfig };
+export type Deps = { store: RequestStore; auth: Pick<RequestAuth, 'reject' | 'kingId' | 'approvers'>; config: FlowConfig };
 
 const LIST_LIMIT = 200;
 
@@ -129,8 +129,8 @@ export async function getRequest(
 	const { store, auth, config } = deps;
 	const found = await store.getRequest(id);
 	if (!found) throw new RequestError(404, 'No such request.');
-	if (!canSee(scope, found.request))
-		throw new RequestError(403, 'This preview can only see the request for its own pull request.');
+	// 404 for both, so a preview can't tell another PR's request from a missing one.
+	if (!canSee(scope, found.request)) throw new RequestError(404, 'No such request.');
 	const kingId = await auth.kingId();
 	const r = found.request;
 	return {
@@ -217,6 +217,10 @@ export async function addAdminEvent(
 	if (scope.kind === 'preview' && !PREVIEW_KINDS.includes(input.kind))
 		throw new RequestError(403, `Do that on ${deps.config.siteName}, not from a preview.`);
 	await mayWrite(deps, scope, user);
+	// Ship-check checks this again before anything ships; refusing here keeps a non-approver
+	// from parking the request in `shipping` where no approver can send it.
+	if (input.kind === 'approve' && !mayApprove(user.email, await deps.auth.approvers()))
+		throw new RequestError(403, 'You are not on the list of people who can send to production.');
 	const text = checkText(input.text);
 	if ((input.kind === 'comment' || input.kind === 'answer' || input.kind === 'more') && !text && !input.files.length)
 		throw new RequestError(400, 'Write something or attach a screenshot.');
