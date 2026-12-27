@@ -1,0 +1,100 @@
+/**
+ * Site requests: the pieces the browser and the server share.
+ * Pure functions and constants only, so the UI's preview and the server's
+ * check can never disagree, and a test can pin them.
+ */
+export declare const MAX_TEXT = 4000;
+export declare const MAX_TITLE = 200;
+export declare const MAX_WHERE = 200;
+export declare const MAX_FILES = 6;
+export declare const MAX_FILE: number;
+/** All attachments together on one post from a preview's bar. It sends them as
+ *  base64 JSON (4/3 the size), so it carries less than the site's own form. */
+export declare const MAX_REMOTE_TOTAL: number;
+export declare const remoteTotalNote: (site: string) => string;
+/** For the file picker. The server still sniffs every file. */
+export declare const ATTACH_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,application/pdf";
+export declare const STATUSES: readonly ["new", "working", "question", "preview", "shipping", "live", "reverting", "reverted", "dropped", "declined"];
+export type Status = (typeof STATUSES)[number];
+export type WaitingOn = 'admin' | 'king' | 'none';
+/** Words an admin sees for each status. */
+export declare const STATUS_LABEL: Record<Status, string>;
+/** What an admin can post from the site. */
+export declare const ADMIN_KINDS: readonly ["comment", "answer", "more", "approve", "drop", "revert", "reopen"];
+export type AdminKind = (typeof ADMIN_KINDS)[number];
+/** What the king posts (the king CLI), shown in the same timeline. */
+export declare const KING_KINDS: readonly ["status", "question", "reply", "preview", "live", "declined"];
+export type EventKind = 'filed' | AdminKind | (typeof KING_KINDS)[number];
+/** The state after an admin's event, or null when that event is not allowed now.
+ *  Every admin event hands the request to the king; the king hands it back
+ *  (question, preview) or closes it. */
+export declare function afterAdmin(kind: AdminKind, status: Status): {
+    status: Status;
+    waiting_on: WaitingOn;
+} | null;
+/** The admin actions to offer as buttons for a status (comment is the reply box, always there while open). */
+export declare const actionsFor: (status: Status) => AdminKind[];
+/** Button words. */
+export declare const ACTION_LABEL: Record<AdminKind, string>;
+/** The browser's "where" hint as one line: control and format characters
+ *  become spaces, angle brackets and backticks go, cut at MAX_WHERE. */
+export declare function cleanWhere(raw: string | null | undefined): string;
+/** One line of plain text: control, format and line-separator characters
+ *  (newlines, CR, ESC, bidi marks) become spaces, runs of space collapse.
+ *  Titles go through this on the server and again in the king CLI, so
+ *  a title can never start a new line in the agent's output. */
+export declare function oneLine(raw: string | null | undefined, max?: number): string;
+export declare const TITLE_CUT = 80;
+/** A request's title when none is typed: the first line, or its first
+ *  sentence when shorter, cut near TITLE_CUT on a word boundary. Same rule as
+ *  Queen's request composer. */
+export declare function deriveTitle(text: string, files?: string[], cut?: number): string;
+/** The id of the king's latest `preview` event: the one an approve is for.
+ *  The page sends it with Send to production, and the server refuses (409)
+ *  unless it is still the latest. Events come oldest first; on a tie in
+ *  time the later one in the list wins. */
+export declare function latestKingPreview(events: {
+    id: string;
+    kind: string;
+    king: boolean;
+    date_created: string;
+}[]): string | null;
+/** API shapes. */
+export type RequestSummary = {
+    id: string;
+    title: string;
+    status: Status;
+    waiting_on: WaitingOn;
+    date_created: string;
+    date_updated: string | null;
+    author: string | null;
+    pr_number: number | null;
+    preview_url: string | null;
+};
+export type RequestFile = {
+    id: string;
+    name: string;
+    type: string;
+};
+/** One line of a request's timeline. */
+export type TimelineEvent = {
+    id: string;
+    kind: EventKind;
+    body: string | null;
+    author: string | null;
+    /** True for the king bot's events, decided by the server from the author id. */
+    king: boolean;
+    date_created: string;
+    files: RequestFile[];
+};
+export type RequestDetail = RequestSummary & {
+    body: string;
+    where: string | null;
+    ui: boolean;
+};
+export type Session = {
+    admin: true;
+    email: string;
+    name: string | null;
+    waiting: number;
+};

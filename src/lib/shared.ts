@@ -1,0 +1,193 @@
+/**
+ * Site requests: the pieces the browser and the server share.
+ * Pure functions and constants only, so the UI's preview and the server's
+ * check can never disagree, and a test can pin them.
+ */
+
+export const MAX_TEXT = 4000;
+export const MAX_TITLE = 200;
+export const MAX_WHERE = 200;
+export const MAX_FILES = 6;
+export const MAX_FILE = 5 * 1024 * 1024;
+/** All attachments together on one post from a preview's bar. It sends them as
+ *  base64 JSON (4/3 the size), so it carries less than the site's own form. */
+export const MAX_REMOTE_TOTAL = 15 * 1024 * 1024;
+export const remoteTotalNote = (site: string) =>
+	`From a preview, attachments can add up to ${MAX_REMOTE_TOTAL / 1048576} MB in all. Attach bigger ones on ${site}.`;
+/** For the file picker. The server still sniffs every file. */
+export const ATTACH_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,application/pdf';
+
+export const STATUSES = [
+	'new',
+	'working',
+	'question',
+	'preview',
+	'shipping',
+	'live',
+	'reverting',
+	'reverted',
+	'dropped',
+	'declined'
+] as const;
+export type Status = (typeof STATUSES)[number];
+export type WaitingOn = 'admin' | 'king' | 'none';
+
+/** Words an admin sees for each status. */
+export const STATUS_LABEL: Record<Status, string> = {
+	new: 'Filed',
+	working: 'Working on it',
+	question: 'Question for you',
+	preview: 'Ready to review',
+	shipping: 'Going to production',
+	live: 'Live',
+	reverting: 'Reverting',
+	reverted: 'Reverted',
+	dropped: 'Dropped',
+	declined: 'Not doing this'
+};
+
+/** What an admin can post from the site. */
+export const ADMIN_KINDS = ['comment', 'answer', 'more', 'approve', 'drop', 'revert', 'reopen'] as const;
+export type AdminKind = (typeof ADMIN_KINDS)[number];
+/** What the king posts (the king CLI), shown in the same timeline. */
+export const KING_KINDS = ['status', 'question', 'reply', 'preview', 'live', 'declined'] as const;
+export type EventKind = 'filed' | AdminKind | (typeof KING_KINDS)[number];
+
+const CLOSED: Status[] = ['reverted', 'dropped', 'declined'];
+const OPEN_FOR_DROP: Status[] = ['new', 'working', 'question', 'preview'];
+
+/** The state after an admin's event, or null when that event is not allowed now.
+ *  Every admin event hands the request to the king; the king hands it back
+ *  (question, preview) or closes it. */
+export function afterAdmin(kind: AdminKind, status: Status): { status: Status; waiting_on: WaitingOn } | null {
+	const king = (s: Status) => ({ status: s, waiting_on: 'king' as const });
+	switch (kind) {
+		case 'comment':
+			return CLOSED.includes(status) ? null : king(status);
+		case 'answer':
+			return status === 'question' ? king('working') : null;
+		case 'more':
+			return status === 'preview' ? king('working') : null;
+		case 'approve':
+			return status === 'preview' ? king('shipping') : null;
+		case 'drop':
+			return OPEN_FOR_DROP.includes(status) ? king('dropped') : null;
+		case 'revert':
+			return status === 'live' ? king('reverting') : null;
+		case 'reopen':
+			return CLOSED.includes(status) ? king('new') : null;
+	}
+}
+
+/** The admin actions to offer as buttons for a status (comment is the reply box, always there while open). */
+export const actionsFor = (status: Status): AdminKind[] =>
+	(['answer', 'more', 'approve', 'drop', 'revert', 'reopen'] as const).filter(
+		(k) => afterAdmin(k, status) !== null
+	);
+
+/** Button words. */
+export const ACTION_LABEL: Record<AdminKind, string> = {
+	comment: 'Reply',
+	answer: 'Answer',
+	more: 'More changes',
+	approve: 'Send to production',
+	drop: 'Drop',
+	revert: 'Revert',
+	reopen: 'Reopen'
+};
+
+/** The browser's "where" hint as one line: control and format characters
+ *  become spaces, angle brackets and backticks go, cut at MAX_WHERE. */
+export function cleanWhere(raw: string | null | undefined): string {
+	return (raw ?? '')
+		.replace(/[\p{Cc}\p{Cf}\u0085\u2028\u2029]/gu, ' ')
+		.replace(/[<>`]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, MAX_WHERE)
+		.trim();
+}
+
+/** One line of plain text: control, format and line-separator characters
+ *  (newlines, CR, ESC, bidi marks) become spaces, runs of space collapse.
+ *  Titles go through this on the server and again in the king CLI, so
+ *  a title can never start a new line in the agent's output. */
+export function oneLine(raw: string | null | undefined, max = Infinity): string {
+	return (raw ?? '')
+		.replace(/[\p{Cc}\p{Cf}\u0085\u2028\u2029]/gu, ' ')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, max)
+		.trim();
+}
+
+export const TITLE_CUT = 80;
+
+/** A request's title when none is typed: the first line, or its first
+ *  sentence when shorter, cut near TITLE_CUT on a word boundary. Same rule as
+ *  Queen's request composer. */
+export function deriveTitle(text: string, files: string[] = [], cut = TITLE_CUT): string {
+	const line =
+		text
+			.split('\n')
+			.map((l) => l.trim())
+			.find((l) => l.length > 0) ?? '';
+	if (!line) {
+		const f = files.find((n) => n && n.trim());
+		return f
+			? `Request with ${files.length > 1 ? `${files.length} attachments` : f.trim().slice(0, 60)}`
+			: '';
+	}
+	const m = /^(.{3,}?[.!?])(?=\s|$)/.exec(line);
+	let s = m && m[1].length < line.length ? m[1] : line;
+	s = s.replace(/[.!?:;,]+$/, '').trim() || line;
+	if (s.length <= cut) return s;
+	const head = s.slice(0, cut + 1);
+	const sp = head.lastIndexOf(' ');
+	const word = sp >= Math.floor(cut / 2) ? head.slice(0, sp) : s.slice(0, cut);
+	return word.replace(/[\s.,;:!?-]+$/, '') + '…';
+}
+
+/** The id of the king's latest `preview` event: the one an approve is for.
+ *  The page sends it with Send to production, and the server refuses (409)
+ *  unless it is still the latest. Events come oldest first; on a tie in
+ *  time the later one in the list wins. */
+export function latestKingPreview(
+	events: { id: string; kind: string; king: boolean; date_created: string }[]
+): string | null {
+	let best: { id: string; at: number } | null = null;
+	for (const e of events) {
+		if (e.kind !== 'preview' || !e.king) continue;
+		const at = Date.parse(e.date_created);
+		if (Number.isNaN(at)) continue;
+		if (!best || at >= best.at) best = { id: e.id, at };
+	}
+	return best?.id ?? null;
+}
+
+/** API shapes. */
+export type RequestSummary = {
+	id: string;
+	title: string;
+	status: Status;
+	waiting_on: WaitingOn;
+	date_created: string;
+	date_updated: string | null;
+	author: string | null;
+	pr_number: number | null;
+	preview_url: string | null;
+};
+export type RequestFile = { id: string; name: string; type: string };
+/** One line of a request's timeline. */
+export type TimelineEvent = {
+	id: string;
+	kind: EventKind;
+	body: string | null;
+	author: string | null;
+	/** True for the king bot's events, decided by the server from the author id. */
+	king: boolean;
+	date_created: string;
+	files: RequestFile[];
+};
+export type RequestDetail = RequestSummary & { body: string; where: string | null; ui: boolean };
+export type Session = { admin: true; email: string; name: string | null; waiting: number };
