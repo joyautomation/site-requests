@@ -3,6 +3,8 @@
  *  (%25 stays encoded), so `/%61dmin` is `/admin` here too. */
 export declare function routePath(pathname: string): string;
 export declare const isAdminPath: (pathname: string) => boolean;
+/** A SvelteKit route id without its (group) folders, so it compares like a path. */
+export declare const routeIdPath: (id: string) => string;
 /** Filing a request and posting to one: where the big bodies may go. */
 export declare const isRequestsApi: (pathname: string) => boolean;
 /** Every API route of this package, and no other: what a preview may call. */

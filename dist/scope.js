@@ -37,6 +37,11 @@ export function scopeOf(request, config) {
     const m = config.previewHost ? previewPattern(config.previewHost).exec(origin) : null;
     return m ? { kind: 'preview', pr: Number(m[1]) } : { kind: 'other' };
 }
+/** The PR number when `origin` is one of the preview origins, else null. For deciding where the preview bar shows. */
+export function previewPrOf(origin, previewHost) {
+    const m = previewPattern(previewHost).exec(origin);
+    return m ? Number(m[1]) : null;
+}
 /** May this origin read, or post to, this request? */
 export const canSee = (scope, request) => scope.kind === 'main' || (scope.kind === 'preview' && request.pr_number === scope.pr);
 /** Filing a request and Send to production happen on the site itself only. */

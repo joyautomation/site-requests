@@ -7,11 +7,11 @@ const config = { mainOrigin: 'https://example.com', previewHost: 'preview.exampl
 const PREVIEW = 'https://pr-56.preview.example.com';
 const h = (o: Record<string, string>) => new Headers(o);
 
-async function run(method: string, path: string, headers: Record<string, string> = {}, over: Partial<HookConfig> = {}) {
+async function run(method: string, path: string, headers: Record<string, string> = {}, over: Partial<HookConfig> = {}, route?: string) {
 	let resolved = false;
 	const url = new URL(`https://example.com${path}`);
 	const res = await createHook({ ...config, isPreview: false, ...over })({
-		event: { url, request: new Request(url, { method, headers }) },
+		event: { url, request: new Request(url, { method, headers }), route: route ? { id: route } : undefined },
 		resolve: async () => {
 			resolved = true;
 			return new Response('ok');
@@ -51,6 +51,22 @@ describe('hooks on a preview', () => {
 			}
 		});
 		expect([res.status, res.headers.get('location'), res.headers.get('x-robots-tag')]).toEqual([307, '/elsewhere', 'noindex, nofollow']);
+	});
+});
+
+describe('hooks: the route SvelteKit matched counts too', () => {
+	it('shuts and shields an admin route whatever the path looks like', async () => {
+		for (const route of ['/admin/login', '/(app)/admin/requests/[id]', '/admin/(auth)/x']) {
+			expect(await run('GET', '/looks-public', {}, { isPreview: true }, route)).toMatchObject({ status: 404, resolved: false });
+			expect((await run('GET', '/looks-public', {}, {}, route)).headers.get('x-frame-options')).toBe('DENY');
+		}
+	});
+	it("gives no CORS when the matched route is not the package's", async () => {
+		const over = { origin: PREVIEW };
+		const cors = async (route: string) => (await run('GET', '/admin/api/session', over, {}, route)).headers.get('access-control-allow-origin');
+		expect(await cors('/admin/api/session')).toBe(PREVIEW);
+		expect(await cors('/(app)/admin/api/requests/[id]')).toBe(PREVIEW);
+		expect(await cors('/admin/api/[...rest]')).toBeNull();
 	});
 });
 

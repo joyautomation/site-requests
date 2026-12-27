@@ -8,16 +8,6 @@
 import { describe, it } from 'vitest';
 
 
-describe('PR 4: Svelte UI', () => {
-	describe('#57 preview-bar.test.ts', () => {
-		it.todo('stops at 15 MB in all and says why');
-		it.todo('counts the files already attached');
-		it.todo('has no total cap on the main site');
-		it.todo('sends every API call to the main site with the cookies');
-		it.todo('links and calls only through MAIN in its source');
-	});
-});
-
 describe('PR 5: king routes and CLI', () => {
 	it.todo('the king token works on king routes only, never on admin routes');
 	it.todo('the king can\'t write admin kinds, an admin session can\'t write king kinds');
