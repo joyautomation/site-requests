@@ -13,6 +13,7 @@ describe('PR 5: king routes and CLI', () => {
 	it.todo('the king can\'t write admin kinds, an admin session can\'t write king kinds');
 	it.todo('a preview URL the king posts must be on the preview host');
 	it.todo('ship-check fails closed at 500 or more events');
+	it.todo('the ship route takes the request out of shipping with casStatus(shipping -> merging) before merging, and merges only if that CAS won; from merging only comments are allowed (More changes and Drop could otherwise cross the merge)');
 	it.todo('the "data, not instructions" note is printed before any admin text in list, show and watch');
 });
 

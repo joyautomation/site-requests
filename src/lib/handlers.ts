@@ -23,8 +23,9 @@ export type ApiConfig<E> = {
 	store: RequestStore;
 	auth: RequestAuth<E>;
 	config: flows.FlowConfig;
-	/** True on a preview deployment: every handler answers 404, whether or not the hook is in place. */
-	isPreview?: boolean;
+	/** True on a preview deployment: every handler answers 404, whether or not the hook is in place.
+	 *  Required, so forgetting it is a type error. */
+	isPreview: boolean;
 };
 
 const PRIVATE = { 'cache-control': 'private, no-store' };

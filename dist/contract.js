@@ -140,6 +140,12 @@ export function runStoreContract(makeStore, authors = DEFAULTS) {
             for (const after of ['nope', "' or 1=1 --", '', '-1'])
                 await expect(s.listEvents({ after, limit: 10 })).rejects.toThrow();
         });
+        it('refuses a limit that would look like the end', async () => {
+            const s = await makeStore();
+            await make(s);
+            for (const limit of [0, -1, 1.5, Number.NaN])
+                await expect(s.listEvents({ limit })).rejects.toThrow();
+        });
         it('hands out copies: changing what was read changes nothing', async () => {
             const s = await makeStore();
             const id = await make(s);

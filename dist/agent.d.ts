@@ -1,5 +1,6 @@
-/** The first line of a king `preview` event: the commit the preview shows. */
-export declare const COMMIT_LINE: RegExp;
+/** Site requests, the agent's pure pieces: ship-check and safe printing. */
+import { COMMIT_LINE, commitOf } from './shared.js';
+export { COMMIT_LINE };
 export declare const SHA: RegExp;
 /** The first line of an `approve` event, written by the server (never the
  *  admin's text): the id of the king's preview event the admin approved. */
@@ -8,8 +9,10 @@ export declare const PREVIEW_LINE: RegExp;
 export declare function approvedPreviewOf(body: string | null | undefined): string | null;
 /** The body of a `preview` event: the commit line, then the king's text. */
 export declare const previewBody: (sha: string, text: string) => string;
-/** The commit a preview event's body names, or null. Only its first line counts. */
-export declare function commitOf(body: string | null | undefined): string | null;
+export { commitOf };
+/** Whether this email may send to production: on the allow list and not on the deny list.
+ *  Same normalising as ship-check (trim, lower case, empty entries dropped). */
+export declare function mayApprove(email: string | null | undefined, approvers: Approvers): boolean;
 /** An admin's text for the terminal: control and format characters (ESC, CR,
  *  bidi marks) become spaces and every line starts with "> ", so no line of
  *  it can pass for the script's own output. */

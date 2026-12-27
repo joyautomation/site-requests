@@ -154,3 +154,10 @@ export function latestKingPreview(events) {
     const last = latestOf(events.filter((e) => e.kind === 'preview' && e.king));
     return last && last !== 'tie' ? last.id : null;
 }
+/** The first line of a king `preview` event: the commit the preview shows. */
+export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
+/** The commit a preview event's body names, or null. Only its first line counts. */
+export function commitOf(body) {
+    const first = (body ?? '').split('\n')[0].replace(/\r$/, '');
+    return COMMIT_LINE.exec(first)?.[1] ?? null;
+}

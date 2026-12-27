@@ -19,7 +19,7 @@ export async function harness(seed: { status?: Status; pr?: number | null; previ
 	let t = 0;
 	const real = memoryStore(() => new Date(Date.UTC(2026, 0, 1, 0, 0, t++)).toISOString());
 	const calls: string[] = [];
-	const fail: { cas?: boolean; event?: boolean; create?: boolean; put?: number; rejected?: string; beforeCas?: () => Promise<void> } = {};
+	const fail: { cas?: boolean; event?: boolean; create?: boolean; put?: number; rejected?: string; approvers?: { allow: string[]; deny: string[] }; beforeCas?: () => Promise<void> } = {};
 	let puts = 0;
 	const store = new Proxy(real, {
 		get(target, name: keyof RequestStore & string) {
@@ -40,7 +40,11 @@ export async function harness(seed: { status?: Status; pr?: number | null; previ
 	});
 	const deps: Deps = {
 		store,
-		auth: { reject: async () => fail.rejected ?? null, kingId: async () => KING.id },
+		auth: {
+			reject: async () => fail.rejected ?? null,
+			kingId: async () => KING.id,
+			approvers: async () => fail.approvers ?? { allow: [ADMIN.email], deny: [] }
+		},
 		config: { mainOrigin: 'https://example.com', previewHost: 'preview.example.com', siteName: 'example.com' }
 	};
 	const { id } = await real.createRequest(

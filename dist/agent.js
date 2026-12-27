@@ -1,7 +1,6 @@
 /** Site requests, the agent's pure pieces: ship-check and safe printing. */
-import { inOrder, latestOf, oneLine, secondOf } from './shared.js';
-/** The first line of a king `preview` event: the commit the preview shows. */
-export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
+import { COMMIT_LINE, commitOf, inOrder, latestOf, oneLine, secondOf } from './shared.js';
+export { COMMIT_LINE };
 export const SHA = /^[0-9a-f]{40}$/;
 /** The first line of an `approve` event, written by the server (never the
  *  admin's text): the id of the king's preview event the admin approved. */
@@ -13,10 +12,13 @@ export function approvedPreviewOf(body) {
 }
 /** The body of a `preview` event: the commit line, then the king's text. */
 export const previewBody = (sha, text) => `Commit ${sha}\n${text}`.trim();
-/** The commit a preview event's body names, or null. Only its first line counts. */
-export function commitOf(body) {
-    const first = (body ?? '').split('\n')[0].replace(/\r$/, '');
-    return COMMIT_LINE.exec(first)?.[1] ?? null;
+export { commitOf };
+/** Whether this email may send to production: on the allow list and not on the deny list.
+ *  Same normalising as ship-check (trim, lower case, empty entries dropped). */
+export function mayApprove(email, approvers) {
+    const norm = (l) => l.map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const e = (email ?? '').trim().toLowerCase();
+    return !!e && norm(approvers.allow).includes(e) && !norm(approvers.deny).includes(e);
 }
 /** An admin's text for the terminal: control and format characters (ESC, CR,
  *  bidi marks) become spaces and every line starts with "> ", so no line of

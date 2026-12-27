@@ -3,4 +3,4 @@
 	import { RequestDetail } from '$sr/svelte/index.js';
 </script>
 
-<RequestDetail id={page.params.id ?? ''} />
+<RequestDetail id={page.params.id ?? ''} commit={page.url.searchParams.get('commit') ?? undefined} />

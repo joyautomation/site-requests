@@ -207,3 +207,12 @@ export type TimelineEvent = {
 export type RequestDetail = RequestSummary & { body: string; where: string | null; ui: boolean };
 /** A preview origin is told no email or name. */
 export type Session = { admin: true; email?: string; name?: string | null; waiting: number };
+
+/** The first line of a king `preview` event: the commit the preview shows. */
+export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
+
+/** The commit a preview event's body names, or null. Only its first line counts. */
+export function commitOf(body: string | null | undefined): string | null {
+	const first = (body ?? '').split('\n')[0].replace(/\r$/, '');
+	return COMMIT_LINE.exec(first)?.[1] ?? null;
+}

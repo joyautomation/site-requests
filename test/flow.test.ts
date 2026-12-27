@@ -19,9 +19,9 @@ describe('addAdminEvent: preview scope', () => {
 			expect(await code(act(h, 'approve', { preview: h.latest }, scope))).toBe(403);
 		expect(h.calls).toEqual([]);
 	});
-	it('refuses a request of another PR', async () => {
+	it('refuses a request of another PR (404, like a missing one)', async () => {
 		const h = await harness();
-		expect(await code(act(h, 'more', { text: 'x' }, pr(58)))).toBe(403);
+		expect(await code(act(h, 'more', { text: 'x' }, pr(58)))).toBe(404);
 		expect(h.writes()).toEqual([]);
 	});
 	it('lets its own PR ask for more changes', async () => {
@@ -218,9 +218,9 @@ describe('reading', () => {
 		expect(await listRequests(h.deps, MAIN, ADMIN)).toHaveLength(2);
 		expect(await code(listRequests(h.deps, other, ADMIN))).toBe(403);
 	});
-	it("preview origin: another PR's request is 403, a missing one 404", async () => {
+	it("preview origin: another PR's request is 404, like a missing one", async () => {
 		const h = await harness();
-		expect(await code(getRequest(h.deps, pr(58), ADMIN, h.id))).toBe(403);
+		expect(await code(getRequest(h.deps, pr(58), ADMIN, h.id))).toBe(404);
 		expect(await code(getRequest(h.deps, other, ADMIN, h.id))).toBe(403);
 		expect(await code(getRequest(h.deps, MAIN, ADMIN, MISSING))).toBe(404);
 		expect((await getRequest(h.deps, pr(57), ADMIN, h.id)).request.id).toBe(h.id);
@@ -291,5 +291,27 @@ describe('preview links', () => {
 			null
 		])
 			expect([bad, safePreviewUrl(bad, config)]).toEqual([bad, null]);
+	});
+});
+
+describe('approve by a non-approver (review S3)', () => {
+	it('is a 403 that writes nothing and leaves the status', async () => {
+		const h = await harness();
+		h.fail.approvers = { allow: ['someone@x.com'], deny: [] };
+		expect(await code(act(h, 'approve', { preview: h.latest }))).toBe(403);
+		expect(h.writes()).toEqual([]);
+		expect(await h.status()).toBe('preview');
+	});
+	it('is refused on the deny list, and with no approvers set, with the same normalising as ship-check', async () => {
+		for (const approvers of [{ allow: [' JAMES@x.com '], deny: ['james@X.com'] }, { allow: [], deny: [] }]) {
+			const h = await harness();
+			h.fail.approvers = approvers;
+			expect(await code(act(h, 'approve', { preview: h.latest }))).toBe(403);
+		}
+	});
+	it('lets an approver through, whatever the case of the list', async () => {
+		const h = await harness();
+		h.fail.approvers = { allow: [' JAMES@X.com '], deny: [] };
+		expect(await code(act(h, 'approve', { preview: h.latest }))).toBe(200);
 	});
 });

@@ -9,13 +9,22 @@
 		ATTACH_ACCEPT,
 		MAX_TEXT,
 		actionsFor,
+		commitOf,
 		latestKingPreview,
 		type AdminKind,
 		type RequestDetail as Detail,
 		type TimelineEvent
 	} from '../shared.js';
 
-	let { id }: { id: string } = $props();
+	let {
+		id,
+		commit
+	}: {
+		id: string;
+		/** The commit the admin looked at on the preview site (the bar's `?commit=`). When it is
+		 *  not the latest preview's commit, Send to production refuses. */
+		commit?: string;
+	} = $props();
 	let req = $state<Detail | null>(null);
 	let events = $state<TimelineEvent[]>([]);
 	let error = $state('');
@@ -25,7 +34,8 @@
 	let confirming = $state<AdminKind | null>(null);
 	let picker = $state<HTMLInputElement>();
 
-	async function load() {
+	/** `keepError`: after a refused action, the refusal must stay on screen. */
+	async function load(keepError = false) {
 		const wanted = id;
 		try {
 			const r = await getRequest(wanted);
@@ -33,7 +43,7 @@
 			if (wanted !== id) return;
 			req = r.request;
 			events = r.events;
-			error = '';
+			if (!keepError) error = '';
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		}
@@ -54,6 +64,17 @@
 	});
 
 	const status = $derived(req?.status);
+	// The latest king preview this page would approve, with its commit and time.
+	const latestEvent = $derived(events.find((e) => e.id === latestKingPreview(events)));
+	const latestCommit = $derived(commitOf(latestEvent?.body));
+	const stale = $derived(
+		!!commit && !!latestCommit && !(latestCommit.startsWith(commit) || commit.startsWith(latestCommit))
+	);
+	/** The confirm line for Send to production names the preview it will send. */
+	const confirmText = (kind: AdminKind) =>
+		kind === 'approve' && latestEvent && latestCommit
+			? `Send the preview of ${when(latestEvent.date_created)}, commit ${latestCommit.slice(0, 7)}, to production?`
+			: ACTION_META[kind].confirm;
 	const actions = $derived(status ? actionsFor(status) : []);
 	const asking = $derived(status === 'question');
 	// A note can go on any request that is not closed; the server answers 409 otherwise.
@@ -64,6 +85,11 @@
 		if (meta.needsText && !text.trim()) return;
 		if (meta.confirm && confirming !== kind) {
 			confirming = kind;
+			return;
+		}
+		if (kind === 'approve' && stale) {
+			error = `You looked at commit ${commit!.slice(0, 7)} on the preview, but the latest preview is commit ${latestCommit!.slice(0, 7)}. Open the preview again and look at it first.`;
+			confirming = null;
 			return;
 		}
 		confirming = null;
@@ -77,7 +103,7 @@
 			await load();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
-			await load();
+			await load(true);
 		}
 		busy = false;
 	}
@@ -93,6 +119,12 @@
 	<div class="wrap">
 		<p><a class="back" href="/admin/requests">All requests</a></p>
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
+		{#if stale}
+			<p class="err" role="alert">
+				The preview you looked at was commit {commit!.slice(0, 7)}; the latest is {latestCommit!.slice(0, 7)}. Look at the latest
+				one before sending it.
+			</p>
+		{/if}
 		{#if req}
 			<div class="head">
 				<StatusBadge status={req.status} waiting={req.waiting_on} />
@@ -170,7 +202,7 @@
 						{#each actions as kind (kind)}
 							{@const m = ACTION_META[kind]}
 							{#if confirming === kind}
-								<span class="sure">{m.confirm}</span>
+								<span class="sure">{confirmText(kind)}</span>
 								<Button variant={m.tone} disabled={busy} onclick={() => act(kind)}>Yes, {ACTION_LABEL[kind].toLowerCase()}</Button>
 								<Button variant="ghost" onclick={() => (confirming = null)}>Cancel</Button>
 							{:else if !confirming}

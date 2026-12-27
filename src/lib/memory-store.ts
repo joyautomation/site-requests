@@ -73,6 +73,7 @@ export function memoryStore(now: () => string = () => new Date().toISOString()):
 			return request ? structuredClone({ request, events: events.get(id)! }) : null;
 		},
 		async listEvents({ after, limit }) {
+			if (!Number.isInteger(limit) || limit < 1) throw new Error('limit must be an integer of at least 1');
 			const from = after === undefined ? 0 : /^(0|[1-9]\d*)$/.test(after) ? Number(after) : NaN;
 			if (!(from <= log.length)) throw new Error('unknown cursor');
 			const page = log.slice(from, from + limit);
