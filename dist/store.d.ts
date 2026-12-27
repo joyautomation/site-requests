@@ -29,6 +29,7 @@ export type StoredRequest = {
     pr_number: number | null;
     preview_url: string | null;
 };
+/** An event body can exceed MAX_TEXT: the server adds a line to an approve. Don't cap the column at it. */
 export type StoredEvent = {
     /** A lowercase UUID: an approve names its preview event by it. */
     id: string;

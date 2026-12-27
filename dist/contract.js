@@ -4,6 +4,7 @@
  * `authors` must be ids the store accepts (a SQL store has foreign keys).
  */
 import { describe, expect, it } from 'vitest';
+import { MAX_TEXT } from './shared.js';
 const DEFAULTS = [
     { id: '00000000-0000-4000-8000-000000000001', email: 'admin@example.com', name: 'Admin' },
     { id: '00000000-0000-4000-8000-000000000002', email: 'king@example.com', name: 'King' }
@@ -57,6 +58,13 @@ export function runStoreContract(makeStore, authors = DEFAULTS) {
             const { events } = await read(s, id);
             expect(events.slice(1).map((e) => e.id)).toEqual(written);
             expect(events[1].author.id).toBe(king.id);
+        });
+        it('keeps a long body whole: an approve is its preview line plus MAX_TEXT of note', async () => {
+            const s = await makeStore();
+            const id = await make(s);
+            const body = `Preview ${MISSING}\n${'é'.repeat(MAX_TEXT)}`;
+            await s.appendEvent(id, { kind: 'approve', body, author: admin, files: [] });
+            expect((await read(s, id)).events.at(-1).body).toBe(body);
         });
         it('hands out copies: changing what was read changes nothing', async () => {
             const s = await makeStore();
