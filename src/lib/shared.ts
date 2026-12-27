@@ -49,12 +49,15 @@ export const STATUS_LABEL: Record<Status, string> = {
 /** What an admin can post from the site. */
 export const ADMIN_KINDS = ['comment', 'answer', 'more', 'approve', 'drop', 'revert', 'reopen'] as const;
 export type AdminKind = (typeof ADMIN_KINDS)[number];
+/** All a preview's bar may post: the PR's own code runs there, so it can't revert or reopen. */
+export const PREVIEW_KINDS: readonly AdminKind[] = ['comment', 'answer', 'more', 'drop'];
 /** What the king posts (the king CLI), shown in the same timeline. */
 export const KING_KINDS = ['status', 'question', 'reply', 'preview', 'live', 'declined'] as const;
 export type EventKind = 'filed' | AdminKind | (typeof KING_KINDS)[number];
 
 const CLOSED: Status[] = ['reverted', 'dropped', 'declined'];
-const OPEN_FOR_DROP: Status[] = ['new', 'working', 'question', 'preview'];
+/** `shipping` too: an approve that turns out stale can't be merged, and the admin must be able to get out. */
+const OPEN_FOR_DROP: Status[] = ['new', 'working', 'question', 'preview', 'shipping'];
 
 /** The state after an admin's event, or null when that event is not allowed now.
  *  Every admin event hands the request to the king; the king hands it back
@@ -67,7 +70,7 @@ export function afterAdmin(kind: AdminKind, status: Status): { status: Status; w
 		case 'answer':
 			return status === 'question' ? king('working') : null;
 		case 'more':
-			return status === 'preview' ? king('working') : null;
+			return status === 'preview' || status === 'shipping' ? king('working') : null;
 		case 'approve':
 			return status === 'preview' ? king('shipping') : null;
 		case 'drop':
@@ -148,21 +151,19 @@ export function deriveTitle(text: string, files: string[] = [], cut = TITLE_CUT)
 	return word.replace(/[\s.,;:!?-]+$/, '') + '…';
 }
 
+/** Oldest first. A tie in time keeps the order given, which for a store is the order written.
+ *  The pin and ship-check both order events this way, so they can't disagree. */
+export const inOrder = <E extends { date_created: string }>(events: E[]): E[] =>
+	[...events].sort((a, b) => Date.parse(a.date_created) - Date.parse(b.date_created));
+
 /** The id of the king's latest `preview` event: the one an approve is for.
  *  The page sends it with Send to production, and the server refuses (409)
- *  unless it is still the latest. Events come oldest first; on a tie in
- *  time the later one in the list wins. */
+ *  unless it is still the latest. */
 export function latestKingPreview(
 	events: { id: string; kind: string; king: boolean; date_created: string }[]
 ): string | null {
-	let best: { id: string; at: number } | null = null;
-	for (const e of events) {
-		if (e.kind !== 'preview' || !e.king) continue;
-		const at = Date.parse(e.date_created);
-		if (Number.isNaN(at)) continue;
-		if (!best || at >= best.at) best = { id: e.id, at };
-	}
-	return best?.id ?? null;
+	const dated = events.filter((e) => !Number.isNaN(Date.parse(e.date_created)));
+	return inOrder(dated).findLast((e) => e.kind === 'preview' && e.king)?.id ?? null;
 }
 
 /** API shapes. */
@@ -190,4 +191,5 @@ export type TimelineEvent = {
 	files: RequestFile[];
 };
 export type RequestDetail = RequestSummary & { body: string; where: string | null; ui: boolean };
-export type Session = { admin: true; email: string; name: string | null; waiting: number };
+/** A preview origin is told no email or name. */
+export type Session = { admin: true; email?: string; name?: string | null; waiting: number };

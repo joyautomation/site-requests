@@ -8,8 +8,8 @@ export const MAX_JSON = Math.ceil((MAX_REMOTE_TOTAL * 4) / 3) + 64 * 1024;
 export const MAX_BODY = MAX_FILES * MAX_FILE + 256 * 1024;
 
 /** A JSON post is {text, title, where, ui, kind, preview, files: [{name, data: base64}]}.
- *  A declared length over the cap is refused unread. Without one, the
- *  transport's limit (BODY_SIZE_LIMIT) is what caps the read. */
+ *  A declared length over the cap is refused unread, and the read stops at the
+ *  cap whatever was declared (or for a chunked body, which declares nothing). */
 export async function formOf(request: Request, siteName: string, maxBytes = MAX_BODY): Promise<FormData> {
 	const ct = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 	const len = Number(request.headers.get('content-length') ?? NaN);
@@ -18,16 +18,19 @@ export async function formOf(request: Request, siteName: string, maxBytes = MAX_
 	const tooLarge = () =>
 		new RequestError(413, json ? `That is too large. ${remoteTotalNote(siteName)}` : 'That is too large.');
 	if (Number.isFinite(len) && len > cap) throw tooLarge();
-	if (ct === 'multipart/form-data') {
+	if (ct !== 'multipart/form-data' && !json)
+		throw new RequestError(415, 'Send the request as multipart/form-data or JSON.');
+	const bytes = await readUpTo(request, cap);
+	if (!bytes) throw tooLarge();
+	if (!json) {
 		try {
-			return await request.formData();
+			const type = request.headers.get('content-type')!;
+			return await new Response(bytes, { headers: { 'content-type': type } }).formData();
 		} catch {
 			throw new RequestError(400, 'The form could not be read.');
 		}
 	}
-	if (!json) throw new RequestError(415, 'Send the request as multipart/form-data or JSON.');
-	const raw = await request.text();
-	if (raw.length > cap) throw tooLarge();
+	const raw = new TextDecoder().decode(bytes);
 	let j: Record<string, unknown>;
 	try {
 		j = JSON.parse(raw);
@@ -47,6 +50,24 @@ export async function formOf(request: Request, siteName: string, maxBytes = MAX_
 		f.append('file', new File([bytes], typeof x.name === 'string' ? x.name : 'pasted'));
 	}
 	return f;
+}
+
+/** The whole body, or null as soon as it passes `max` bytes. */
+async function readUpTo(request: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	// Leaving the loop early cancels the stream.
+	for await (const chunk of request.body ?? []) {
+		if ((size += chunk.byteLength) > max) return null;
+		chunks.push(chunk);
+	}
+	const out = new Uint8Array(size);
+	let at = 0;
+	for (const c of chunks) {
+		out.set(c, at);
+		at += c.byteLength;
+	}
+	return out;
 }
 
 export const filesOf = (f: FormData): File[] =>

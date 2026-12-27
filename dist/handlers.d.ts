@@ -8,8 +8,10 @@ export type ApiConfig<E> = {
     store: RequestStore;
     auth: RequestAuth<E>;
     config: flows.FlowConfig;
+    /** True on a preview deployment: every handler answers 404, whether or not the hook is in place. */
+    isPreview?: boolean;
 };
-export declare function createRequestApi<E extends ApiEvent>({ store, auth, config }: ApiConfig<E>): {
+export declare function createRequestApi<E extends ApiEvent>({ store, auth, config, isPreview }: ApiConfig<E>): {
     session: (event: E) => Promise<Response>;
     list: (event: E) => Promise<Response>;
     file: (event: E) => Promise<Response>;

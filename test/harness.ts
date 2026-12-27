@@ -19,12 +19,17 @@ export async function harness(seed: { status?: Status; pr?: number | null; previ
 	let t = 0;
 	const real = memoryStore(() => new Date(Date.UTC(2026, 0, 1, 0, 0, t++)).toISOString());
 	const calls: string[] = [];
-	const fail: { cas?: boolean; event?: boolean; create?: boolean; put?: number; rejected?: string } = {};
+	const fail: { cas?: boolean; event?: boolean; create?: boolean; put?: number; rejected?: string; beforeCas?: () => Promise<void> } = {};
 	let puts = 0;
 	const store = new Proxy(real, {
 		get(target, name: keyof RequestStore & string) {
 			return async (...args: unknown[]) => {
 				calls.push(name);
+				if (name === 'casStatus') {
+					const run = fail.beforeCas;
+					fail.beforeCas = undefined;
+					await run?.();
+				}
 				if (name === 'casStatus' && fail.cas) return false;
 				if (name === 'appendEvent' && fail.event) throw new Error('event write failed');
 				if (name === 'createRequest' && fail.create) throw new Error('create failed');

@@ -153,6 +153,20 @@ describe('addNoFrame', () => {
 	});
 });
 
+describe('CORS on a real answer', () => {
+	it('names the preview, allows its cookies and varies by Origin', async () => {
+		for (const path of ['/admin/api/session', '/%61dmin/api/session']) {
+			const r = await run('GET', path, { origin: PREVIEW });
+			expect(r.resolved).toBe(true);
+			expect([r.headers.get('access-control-allow-origin'), r.headers.get('access-control-allow-credentials'), r.headers.get('vary')]).toEqual([
+				PREVIEW,
+				'true',
+				'Origin'
+			]);
+		}
+	});
+});
+
 describe('corsOrigin', () => {
 	const of = (path: string, origin?: string) => corsOrigin(path, h(origin ? { origin } : {}), config);
 	it('allows preview origins on the admin API only', () => {

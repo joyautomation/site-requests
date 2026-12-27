@@ -1,5 +1,5 @@
 /** Site requests, the agent's pure pieces: ship-check and safe printing. */
-import { oneLine } from './shared.js';
+import { inOrder, oneLine } from './shared.js';
 
 /** The first line of a king `preview` event: the commit the preview shows. */
 export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
@@ -74,6 +74,7 @@ export type ShipResult = { ok: true; pr: number; sha: string } | { ok: false; re
  * merges with `gh pr merge <pr> --match-head-commit <sha>`, so a push after
  * the approval can't ride along. Anything unclear fails closed.
  */
+/** `events` in the order written (the store's order); ties in time rely on it. */
 export function shipCheck(
 	req: { status: string; pr_number: number | null },
 	events: ShipEvent[],
@@ -87,12 +88,10 @@ export function shipCheck(
 	const allow = approvers.allow.map((e) => e.trim().toLowerCase()).filter(Boolean);
 	const deny = approvers.deny.map((e) => e.trim().toLowerCase()).filter(Boolean);
 	if (!allow.length) return no('no approvers are set (SITE_REQUESTS_APPROVERS)');
-	const at = (e: ShipEvent) => Date.parse(e.date_created);
-	if (events.some((e) => Number.isNaN(at(e)))) return no('an event has no readable date');
-	const latest = (pick: (e: ShipEvent) => boolean) =>
-		events.filter(pick).reduce<ShipEvent | null>((a, e) => (!a || at(e) > at(a) ? e : a), null);
-
-	const approve = latest((e) => e.kind === 'approve');
+	if (events.some((e) => Number.isNaN(Date.parse(e.date_created)))) return no('an event has no readable date');
+	const ordered = inOrder(events);
+	const approveAt = ordered.findLastIndex((e) => e.kind === 'approve');
+	const approve = ordered[approveAt];
 	if (!approve) return no('no approve event');
 	if (!approve.user) return no('the approve event has no author');
 	if (approve.user === kingId) return no('the approve event is by the king');
@@ -100,11 +99,12 @@ export function shipCheck(
 	if (!email) return no('the approve event has no author email');
 	if (deny.includes(email)) return no(`the approve is by ${safe(email)}, who is on the deny list`);
 	if (!allow.includes(email)) return no(`the approve is by ${safe(email)}, who is not an approver`);
-	const undone = events.find((e) => UNDOES_APPROVE.includes(e.kind) && at(e) >= at(approve));
-	if (undone) return no(`a ${undone.kind} event came at or after the approve`);
-	const preview = latest((e) => e.kind === 'preview' && e.user === kingId);
+	const undone = ordered.slice(approveAt + 1).find((e) => UNDOES_APPROVE.includes(e.kind));
+	if (undone) return no(`a ${undone.kind} event came after the approve`);
+	const previewAt = ordered.findLastIndex((e) => e.kind === 'preview' && e.user === kingId);
+	const preview = ordered[previewAt];
 	if (!preview) return no('no preview event from the king');
-	if (!(at(approve) > at(preview))) return no('the approve is not after the latest preview');
+	if (approveAt < previewAt) return no('the approve is not after the latest preview');
 	if (approvedPreviewOf(approve.body) !== preview.id) return no('the approve is not for the latest preview');
 	const sha = commitOf(preview.body);
 	if (!sha) return no('the latest preview has no "Commit <sha>" line');
