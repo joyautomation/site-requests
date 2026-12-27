@@ -1,0 +1,9 @@
+/** The URLs the package owns. The UI calls them, so a site mounts them as they are. */
+/** A pathname decoded the way SvelteKit decodes it before matching routes
+ *  (%25 stays encoded), so `/%61dmin` is `/admin` here too. */
+export declare function routePath(pathname: string): string;
+export declare const isAdminPath: (pathname: string) => boolean;
+/** Filing a request and posting to one: where the big bodies may go. */
+export declare const isRequestsApi: (pathname: string) => boolean;
+/** Every API route of this package, and no other: what a preview may call. */
+export declare const isPackageApi: (pathname: string) => boolean;
