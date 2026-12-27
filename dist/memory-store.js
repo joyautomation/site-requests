@@ -3,6 +3,8 @@ export function memoryStore(now = () => new Date().toISOString()) {
     const requests = new Map();
     const events = new Map();
     const files = new Map();
+    /** Every event in write order: a cursor is a position in it. */
+    const log = [];
     /** Checks everything first, so a refused event leaves nothing behind. */
     function write(requestId, e) {
         const attached = e.files.map((id) => {
@@ -24,6 +26,7 @@ export function memoryStore(now = () => new Date().toISOString()) {
             files: attached.map(({ id, f }) => ({ id, name: f.name, type: f.type }))
         };
         events.get(requestId).push(event);
+        log.push({ ...event, requestId });
         return structuredClone(event);
     }
     return {
@@ -65,6 +68,13 @@ export function memoryStore(now = () => new Date().toISOString()) {
         async getRequest(id) {
             const request = requests.get(id);
             return request ? structuredClone({ request, events: events.get(id) }) : null;
+        },
+        async listEvents({ after, limit }) {
+            const from = after === undefined ? 0 : /^(0|[1-9]\d*)$/.test(after) ? Number(after) : NaN;
+            if (!(from <= log.length))
+                throw new Error('unknown cursor');
+            const page = log.slice(from, from + limit);
+            return { events: structuredClone(page), cursor: String(from + page.length) };
         },
         async casStatus(id, expected, next) {
             const r = requests.get(id);

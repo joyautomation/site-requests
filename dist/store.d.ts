@@ -43,6 +43,15 @@ export type StoredEvent = {
         type: string;
     }[];
 };
+/** One entry of the feed across all requests. */
+export type FeedEvent = StoredEvent & {
+    requestId: string;
+};
+/** `cursor` is a string the store made: opaque to callers, passed back as `after`. */
+export type EventPage = {
+    events: FeedEvent[];
+    cursor: string;
+};
 export type NewRequest = Pick<StoredRequest, 'title' | 'body' | 'where' | 'ui' | 'brand'>;
 export type NewEvent = {
     kind: EventKind;
@@ -73,6 +82,20 @@ export interface RequestStore {
         request: StoredRequest;
         events: StoredEvent[];
     } | null>;
+    /**
+     * Every request's events, `filed` included, at most `limit`, in write order, starting after
+     * the position `after` names; from the oldest without it. `cursor` names the position after the
+     * last event returned, and is given on an empty page too. A short page does not mean the end; an
+     * empty one does. Throws for an `after` this store did not make.
+     *
+     * An event must never appear behind a cursor already handed out. In SQL a bare sequence or
+     * timestamp can commit out of order: serialize event writes (e.g. an advisory transaction lock).
+     * For the king's routes only: it reads across requests, past any preview scope.
+     */
+    listEvents(query: {
+        after?: string;
+        limit: number;
+    }): Promise<EventPage>;
     /** Compare-and-set, atomically: true only if the status was still `expected` and was moved. */
     casStatus(id: string, expected: Status, next: {
         status: Status;

@@ -313,7 +313,8 @@
 		outline: 2px solid var(--theme-primary-500, #2563eb);
 	}
 	textarea {
-		min-height: 44px;
+		/* Holds against a site's own textarea height, which would otherwise win over `rows`. */
+		min-height: 8em;
 	}
 	textarea,
 	input:not([type='checkbox']) {
