@@ -19,14 +19,22 @@ async function mayRead({ auth }, user) {
         throw new RequestError(403, 'Only an admin can do that.');
 }
 /** Before every write: an admin (never the king), re-checked against the source of truth. */
-async function mayWrite(deps, user) {
+async function mayWrite(deps, scope, user) {
     await mayRead(deps, user);
     const why = await deps.auth.reject(user);
+    // The site's own words may name the admin, so a preview gets ours.
     if (why !== null)
-        throw new RequestError(403, why);
+        throw new RequestError(403, scope.kind === 'main' ? why : 'You are not allowed to do that.');
 }
 const authorRef = (u) => ({ id: u.id, email: u.email, name: u.name });
-const who = (a) => a.name || a.email || null;
+/** A preview runs the PR's own code, so it gets no email: not as a fallback, not even one typed as a name. */
+function who(a, scope, fallback = 'Admin') {
+    if (scope.kind === 'main')
+        return a.name || a.email || null;
+    const name = (a.name ?? '').trim();
+    // The first word only, as #57 shows the first name.
+    return name && !name.includes('@') ? name.split(/\s+/)[0] : fallback;
+}
 /** Only a link to the site, a listed origin or a preview host reaches the page. */
 export function safePreviewUrl(url, config) {
     if (!url || /[\s\\]/.test(url))
@@ -39,22 +47,22 @@ export function safePreviewUrl(url, config) {
         return url;
     return config.previewHost && previewPattern(config.previewHost).test(origin) ? url : null;
 }
-const summary = (r, config) => ({
+const summary = (r, config, scope) => ({
     id: r.id,
     title: r.title,
     status: r.status,
     waiting_on: r.waiting_on,
     date_created: r.date_created,
     date_updated: r.date_updated,
-    author: who(r.author),
+    author: who(r.author, scope),
     pr_number: r.pr_number,
     preview_url: safePreviewUrl(r.preview_url, config)
 });
-const timeline = (e, kingId) => ({
+const timeline = (e, kingId, scope) => ({
     id: e.id,
     kind: e.kind,
     body: e.body,
-    author: who(e.author),
+    author: who(e.author, scope, e.author.id === kingId ? 'Agent' : 'Admin'),
     king: e.author.id === kingId,
     date_created: e.date_created,
     files: e.files
@@ -66,12 +74,12 @@ export async function listRequests(deps, scope, user, query = {}) {
     const { store, config } = deps;
     const pr = scope.kind === 'preview' ? scope.pr : query.pr;
     const rows = await store.listRequests({ open: query.open, pr, limit: LIST_LIMIT });
-    return rows.map((r) => summary(r, config));
+    return rows.map((r) => summary(r, config, scope));
 }
 /** For the Request button's badge; on a preview it counts that PR's only. */
 export async function waitingCount(deps, scope, user) {
     open(scope);
-    await mayWrite(deps, user);
+    await mayWrite(deps, scope, user);
     if (scope.kind === 'main')
         return deps.store.waitingCount();
     return (await deps.store.listRequests({ pr: scope.pr, waitingOn: 'admin' })).length;
@@ -88,8 +96,8 @@ export async function getRequest(deps, scope, user, id) {
     const kingId = await auth.kingId();
     const r = found.request;
     return {
-        request: { ...summary(r, config), body: r.body, where: r.where, ui: r.ui },
-        events: found.events.map((e) => timeline(e, kingId))
+        request: { ...summary(r, config, scope), body: r.body, where: r.where, ui: r.ui },
+        events: found.events.map((e) => timeline(e, kingId, scope))
     };
 }
 /** Stores the uploads; if one fails, the earlier ones are deleted. */
@@ -125,7 +133,7 @@ function checkText(raw) {
 export async function fileRequest(deps, scope, user, input) {
     if (!canFile(scope))
         throw new RequestError(403, `File new requests on ${deps.config.siteName}, not from a preview.`);
-    await mayWrite(deps, user);
+    await mayWrite(deps, scope, user);
     const text = checkText(input.text);
     const checked = await checkFiles(input.files);
     // One line, always: the agent prints titles, and a newline could pass for its own output.
@@ -159,7 +167,7 @@ export async function addAdminEvent(deps, scope, user, id, input) {
         throw new RequestError(403, `Send to production from ${deps.config.siteName}, not from a preview.`);
     if (scope.kind === 'preview' && !PREVIEW_KINDS.includes(input.kind))
         throw new RequestError(403, `Do that on ${deps.config.siteName}, not from a preview.`);
-    await mayWrite(deps, user);
+    await mayWrite(deps, scope, user);
     const text = checkText(input.text);
     if ((input.kind === 'comment' || input.kind === 'answer' || input.kind === 'more') && !text && !input.files.length)
         throw new RequestError(400, 'Write something or attach a screenshot.');
@@ -176,7 +184,9 @@ export async function addAdminEvent(deps, scope, user, id, input) {
         // server as the body's first line, which ship-check reads.
         const latest = latestKingPreview(cur.events);
         if (!latest)
-            throw new RequestError(409, 'There is no preview to send yet.');
+            throw new RequestError(409, cur.events.some((e) => e.kind === 'preview' && e.king)
+                ? 'Two previews came in at the same moment. Ask for a new preview.'
+                : 'There is no preview to send yet.');
         if (!commitOf(cur.events.find((e) => e.id === latest)?.body))
             throw new RequestError(409, 'This preview does not say which commit it shows. Ask for a new preview.');
         if ((input.preview ?? '') !== latest)

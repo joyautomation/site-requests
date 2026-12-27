@@ -133,10 +133,24 @@ export function deriveTitle(text, files = [], cut = TITLE_CUT) {
 /** Oldest first. A tie in time keeps the order given, which for a store is the order written.
  *  The pin and ship-check both order events this way, so they can't disagree. */
 export const inOrder = (events) => [...events].sort((a, b) => Date.parse(a.date_created) - Date.parse(b.date_created));
-/** The id of the king's latest `preview` event: the one an approve is for.
- *  The page sends it with Send to production, and the server refuses (409)
- *  unless it is still the latest. */
+/** The whole second an event is from. A store may keep no finer time, so events of one second are
+ *  treated as having no order wherever an order would let something ship. */
+export const secondOf = (e) => Math.floor(Date.parse(e.date_created) / 1000);
+/** The one event of the latest second: 'tie' when several share it, or a date can't be read. Null for none. */
+export function latestOf(events) {
+    if (!events.length)
+        return null;
+    const seconds = events.map(secondOf);
+    if (seconds.some(Number.isNaN))
+        return 'tie';
+    const max = Math.max(...seconds);
+    const last = events.filter((_, i) => seconds[i] === max);
+    return last.length === 1 ? last[0] : 'tie';
+}
+/** The id of the king's latest `preview` event: the one an approve is for. The page sends it with
+ *  Send to production, and the server refuses (409) unless it is still the latest. Null when there is
+ *  none, or two share the latest second (nobody can say which one the admin saw). */
 export function latestKingPreview(events) {
-    const dated = events.filter((e) => !Number.isNaN(Date.parse(e.date_created)));
-    return inOrder(dated).findLast((e) => e.kind === 'preview' && e.king)?.id ?? null;
+    const last = latestOf(events.filter((e) => e.kind === 'preview' && e.king));
+    return last && last !== 'tie' ? last.id : null;
 }

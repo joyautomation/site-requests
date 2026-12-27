@@ -1,5 +1,5 @@
 /** Site requests, the agent's pure pieces: ship-check and safe printing. */
-import { inOrder, oneLine } from './shared.js';
+import { inOrder, latestOf, oneLine, secondOf } from './shared.js';
 
 /** The first line of a king `preview` event: the commit the preview shows. */
 export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
@@ -70,7 +70,8 @@ export type ShipResult = { ok: true; pr: number; sha: string } | { ok: false; re
  * approver list and not on the deny list, it comes strictly after the king's
  * latest `preview`, its `Preview <id>` line names that very preview (the one
  * the admin saw), that preview names its commit, and no more, drop, reopen or
- * revert came at or after the approve. The king then
+ * revert came at or after the approve. Two previews or two approves in the
+ * latest second refuse. The king then
  * merges with `gh pr merge <pr> --match-head-commit <sha>`, so a push after
  * the approval can't ride along. Anything unclear fails closed.
  */
@@ -90,21 +91,23 @@ export function shipCheck(
 	if (!allow.length) return no('no approvers are set (SITE_REQUESTS_APPROVERS)');
 	if (events.some((e) => Number.isNaN(Date.parse(e.date_created)))) return no('an event has no readable date');
 	const ordered = inOrder(events);
-	const approveAt = ordered.findLastIndex((e) => e.kind === 'approve');
-	const approve = ordered[approveAt];
+	const approve = latestOf(ordered.filter((e) => e.kind === 'approve'));
 	if (!approve) return no('no approve event');
+	if (approve === 'tie') return no('two approve events share the latest second');
+	const approveAt = ordered.indexOf(approve);
 	if (!approve.user) return no('the approve event has no author');
 	if (approve.user === kingId) return no('the approve event is by the king');
 	const email = (approve.email ?? '').trim().toLowerCase();
 	if (!email) return no('the approve event has no author email');
 	if (deny.includes(email)) return no(`the approve is by ${safe(email)}, who is on the deny list`);
 	if (!allow.includes(email)) return no(`the approve is by ${safe(email)}, who is not an approver`);
-	const undone = ordered.slice(approveAt + 1).find((e) => UNDOES_APPROVE.includes(e.kind));
-	if (undone) return no(`a ${undone.kind} event came after the approve`);
-	const previewAt = ordered.findLastIndex((e) => e.kind === 'preview' && e.user === kingId);
-	const preview = ordered[previewAt];
+	const undone = ordered.find((e) => UNDOES_APPROVE.includes(e.kind) && secondOf(e) >= secondOf(approve));
+	if (undone) return no(`a ${undone.kind} event came at or after the approve`);
+	const preview = latestOf(ordered.filter((e) => e.kind === 'preview' && e.user === kingId));
 	if (!preview) return no('no preview event from the king');
-	if (approveAt < previewAt) return no('the approve is not after the latest preview');
+	if (preview === 'tie') return no('two previews share the latest second; post a new preview');
+	// The store's write order settles approve against preview within one second.
+	if (approveAt < ordered.indexOf(preview)) return no('the approve is not after the latest preview');
 	if (approvedPreviewOf(approve.body) !== preview.id) return no('the approve is not for the latest preview');
 	const sha = commitOf(preview.body);
 	if (!sha) return no('the latest preview has no "Commit <sha>" line');

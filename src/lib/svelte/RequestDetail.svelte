@@ -264,6 +264,14 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 		margin-top: 0.5rem;
+		/* A tiny image must still be a target one can tap. */
+		a {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 44px;
+			min-height: 44px;
+		}
 		img {
 			max-width: 100%;
 			max-height: 20rem;

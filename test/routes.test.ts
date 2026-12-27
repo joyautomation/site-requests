@@ -223,3 +223,46 @@ describe('formOf (JSON, the preview bar)', () => {
 		expect(await code(formOf(jsonPost({ kind: 'more' }, { 'content-length': String(MAX_JSON + 1) }), 'x'))).toBe(413);
 	});
 });
+
+describe('no email reaches a preview origin', () => {
+	const users = [
+		{ id: ADMIN.id, email: 'james@x.com', name: null },
+		{ id: ADMIN.id, email: 'james@x.com', name: ' ' },
+		{ id: ADMIN.id, email: 'james@x.com', name: 'james@x.com' },
+		{ id: ADMIN.id, email: 'james@x.com', name: 'James' },
+		{ id: KING.id, email: 'king@x.com', name: '' }
+	];
+	const shown = ['Admin', 'Admin', 'Admin', 'James', 'Agent'];
+
+	/** A request with an event by each of `users`, and a file, as a preview of its PR sees it. */
+	async function seeded(rejected?: string) {
+		const made = await api({ ...ADMIN, name: null });
+		const { h } = made;
+		h.fail.rejected = rejected;
+		const file = await h.real.putFile({ name: 'shot.png', type: 'image/png', bytes: new Uint8Array([1]) });
+		for (const [i, author] of users.entries())
+			await h.real.appendEvent(h.id, { kind: 'comment', body: 'hi', author, files: i ? [] : [file] });
+		return { ...made, file };
+	}
+
+	for (const [name, path, init] of EVERY)
+		it(`${name}: no "@" in the body or the headers`, async () => {
+			for (const rejected of [undefined, 'james@x.com was removed']) {
+				const { h, call, file } = await seeded(rejected);
+				const res = await call(name, path, PREVIEW_57, init, name === 'fileProxy' ? file : h.id);
+				expect(res.status).not.toBe(500);
+				expect((await res.text()) + JSON.stringify([...res.headers])).not.toContain('@');
+			}
+		});
+
+	it('shows Admin, or Agent for the king, in place of an empty or "@" name', async () => {
+		const { call } = await seeded();
+		const body = await (await call('get', '/admin/api/requests/x', PREVIEW_57)).json();
+		expect(body.events.slice(-users.length).map((e: { author: string }) => e.author)).toEqual(shown);
+	});
+	it('keeps the email fallback on the site itself', async () => {
+		const { call } = await seeded();
+		const body = await (await call('get', '/admin/api/requests/x', null)).json();
+		expect(body.events.slice(-users.length)[0].author).toBe('james@x.com');
+	});
+});

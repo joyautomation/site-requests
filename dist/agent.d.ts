@@ -51,7 +51,8 @@ export type ShipResult = {
  * approver list and not on the deny list, it comes strictly after the king's
  * latest `preview`, its `Preview <id>` line names that very preview (the one
  * the admin saw), that preview names its commit, and no more, drop, reopen or
- * revert came at or after the approve. The king then
+ * revert came at or after the approve. Two previews or two approves in the
+ * latest second refuse. The king then
  * merges with `gh pr merge <pr> --match-head-commit <sha>`, so a push after
  * the approval can't ride along. Anything unclear fails closed.
  */
