@@ -32,3 +32,9 @@ describe('on a storefront', () => {
 		}
 	});
 });
+
+describe('the public UI exports', () => {
+	it('lets a storefront point the calls at its own proxy', () => {
+		expect(typeof ui.setApiBase).toBe('function');
+	});
+});
