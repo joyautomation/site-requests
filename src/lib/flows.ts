@@ -30,7 +30,15 @@ export type FlowConfig = OriginConfig & {
 	siteName: string;
 	/** Other origins a request's preview link may point at, such as staging. */
 	linkOrigins?: string[];
+	/** Each storefront's preview host, e.g. `{ tww: 'preview.thingswithwords.shop' }`: a request of
+	 *  that brand may link to `https://pr-N.<host>`. The site's own `previewHost` is for its own requests. */
+	storefrontPreviewHosts?: Record<string, string>;
 };
+
+/** A bad host fails at start-up. */
+export function checkFlowConfig(config: FlowConfig): void {
+	for (const host of Object.values(config.storefrontPreviewHosts ?? {})) previewPattern(host);
+}
 
 export type Deps = { store: RequestStore; auth: Pick<RequestAuth, 'reject' | 'kingId' | 'approvers'>; config: FlowConfig };
 
@@ -63,14 +71,21 @@ function who(a: AuthorRef, scope: Scope, fallback = 'Admin'): string | null {
 	return name && !name.includes('@') ? name.split(/\s+/)[0] : fallback;
 }
 
-/** Only a link to the site, a listed origin or a preview host reaches the page. */
-export function safePreviewUrl(url: string | null | undefined, config: FlowConfig): string | null {
+/** Only a link to the site, a listed origin or the request's own preview host reaches the page:
+ *  the site's for its own requests (brand null), the brand's for a storefront's. */
+export function safePreviewUrl(url: string | null | undefined, config: FlowConfig, brand: string | null = null): string | null {
 	if (!url || /[\s\\]/.test(url)) return null;
 	const m = /^(https:\/\/[^/?#@]+)([/?#]|$)/.exec(url);
 	if (!m) return null;
 	const origin = m[1];
 	if (origin === config.mainOrigin || config.linkOrigins?.includes(origin)) return url;
-	return config.previewHost && previewPattern(config.previewHost).test(origin) ? url : null;
+	const host =
+		brand === null
+			? config.previewHost
+			: Object.hasOwn(config.storefrontPreviewHosts ?? {}, brand)
+				? config.storefrontPreviewHosts![brand]
+				: undefined;
+	return host && previewPattern(host).test(origin) ? url : null;
 }
 
 const summary = (r: StoredRequest, config: FlowConfig, scope: Scope): RequestSummary => ({
@@ -82,7 +97,8 @@ const summary = (r: StoredRequest, config: FlowConfig, scope: Scope): RequestSum
 	date_updated: r.date_updated,
 	author: who(r.author, scope),
 	pr_number: r.pr_number,
-	preview_url: safePreviewUrl(r.preview_url, config)
+	preview_url: safePreviewUrl(r.preview_url, config, r.brand),
+	brand: r.brand
 });
 
 const timeline = (e: StoredEvent, kingId: string, scope: Scope): TimelineEvent => ({

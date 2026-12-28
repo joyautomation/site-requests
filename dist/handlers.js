@@ -22,24 +22,27 @@ const PRIVATE = { 'cache-control': 'private, no-store' };
 const fail = (status, error) => Response.json({ ok: false, error }, { status, headers: PRIVATE });
 const ok = (body) => Response.json(body, { headers: PRIVATE });
 export function createRequestApi(api) {
-    const { config } = api;
+    const { config, auth } = api;
     return build(api, async (event) => {
         const scope = scopeOf(event.request, config);
         return scope.kind === 'other' ? fail(403, 'Requests from this origin are not allowed.') : scope;
-    });
+    }, (event) => auth.admin(event));
 }
 export function createStorefrontApi(api) {
+    const { auth } = api;
     return build(api, async (event) => {
         const brand = await api.brandOf(event);
         // Only a real brand name: never the empty string, which a store might read as "any".
-        if (typeof brand !== 'string' || !/^[a-z0-9-]{1,40}$/.test(brand))
+        if (typeof brand !== 'string' || !BRAND.test(brand))
             return fail(401, 'Storefront token refused.');
         return { kind: 'storefront', brand };
-    });
+    }, (event, scope) => (scope.kind === 'storefront' ? auth.admin(event, scope.brand) : Promise.resolve(null)));
 }
-function build({ store, auth, config, isPreview, maxBody }, scopeFor) {
+const BRAND = /^[a-z0-9-]{1,40}$/;
+function build({ store, auth, config, isPreview, maxBody }, scopeFor, adminOf) {
     const deps = { store, auth, config };
     checkOrigins(config);
+    flows.checkFlowConfig(config);
     const handler = (fn) => async (event) => {
         try {
             if (isPreview)
@@ -49,7 +52,7 @@ function build({ store, auth, config, isPreview, maxBody }, scopeFor) {
                 return scope;
             if (scope.kind === 'other')
                 return fail(403, 'Requests from this origin are not allowed.');
-            const user = await auth.admin(event);
+            const user = await adminOf(event, scope);
             if (!user)
                 return fail(401, 'Sign in as an admin first.');
             return await fn(event, scope, user);

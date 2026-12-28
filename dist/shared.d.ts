@@ -85,6 +85,8 @@ export type RequestSummary = {
     author: string | null;
     pr_number: number | null;
     preview_url: string | null;
+    /** The storefront the request is about (its PR is in that storefront's repository); null for the site itself. */
+    brand: string | null;
 };
 export type RequestFile = {
     id: string;

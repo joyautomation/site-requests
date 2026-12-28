@@ -34,12 +34,17 @@ export type ApiConfig<E> = {
 	maxBody?: number;
 };
 
-export type StorefrontApiConfig<E> = ApiConfig<E> & {
+export type StorefrontApiConfig<E> = Omit<ApiConfig<E>, 'auth'> & {
 	/**
 	 * The brand the call's storefront token is for, or null to refuse it (401). Decided
 	 * from the token alone, never from the body, a header the storefront sets or a query.
 	 */
 	brandOf(event: E): Promise<string | null>;
+	/**
+	 * As RequestAuth, but `admin` is told the token's brand and must answer null unless the
+	 * admin's session was issued for that brand: one storefront must never use another's.
+	 */
+	auth: Omit<RequestAuth<E>, 'admin'> & { admin(event: E, brand: string): Promise<AuthedUser | null> };
 };
 
 const PRIVATE = { 'cache-control': 'private, no-store' };
@@ -47,28 +52,41 @@ const fail = (status: number, error: string) => Response.json({ ok: false, error
 const ok = (body: object) => Response.json(body, { headers: PRIVATE });
 
 export function createRequestApi<E extends ApiEvent>(api: ApiConfig<E>) {
-	const { config } = api;
-	return build(api, async (event) => {
-		const scope = scopeOf(event.request, config);
-		return scope.kind === 'other' ? fail(403, 'Requests from this origin are not allowed.') : scope;
-	});
+	const { config, auth } = api;
+	return build(
+		api,
+		async (event) => {
+			const scope = scopeOf(event.request, config);
+			return scope.kind === 'other' ? fail(403, 'Requests from this origin are not allowed.') : scope;
+		},
+		(event) => auth.admin(event)
+	);
 }
 
 export function createStorefrontApi<E extends ApiEvent>(api: StorefrontApiConfig<E>) {
-	return build(api, async (event) => {
-		const brand = await api.brandOf(event);
-		// Only a real brand name: never the empty string, which a store might read as "any".
-		if (typeof brand !== 'string' || !/^[a-z0-9-]{1,40}$/.test(brand)) return fail(401, 'Storefront token refused.');
-		return { kind: 'storefront', brand };
-	});
+	const { auth } = api;
+	return build(
+		api,
+		async (event) => {
+			const brand = await api.brandOf(event);
+			// Only a real brand name: never the empty string, which a store might read as "any".
+			if (typeof brand !== 'string' || !BRAND.test(brand)) return fail(401, 'Storefront token refused.');
+			return { kind: 'storefront', brand };
+		},
+		(event, scope) => (scope.kind === 'storefront' ? auth.admin(event, scope.brand) : Promise.resolve(null))
+	);
 }
 
+const BRAND = /^[a-z0-9-]{1,40}$/;
+
 function build<E extends ApiEvent>(
-	{ store, auth, config, isPreview, maxBody }: ApiConfig<E>,
-	scopeFor: (event: E) => Promise<Scope | Response>
+	{ store, auth, config, isPreview, maxBody }: Omit<ApiConfig<E>, 'auth'> & { auth: Omit<RequestAuth<E>, 'admin'> },
+	scopeFor: (event: E) => Promise<Scope | Response>,
+	adminOf: (event: E, scope: Scope) => Promise<AuthedUser | null>
 ) {
 	const deps: flows.Deps = { store, auth, config };
 	checkOrigins(config);
+	flows.checkFlowConfig(config);
 
 	const handler =
 		(fn: (event: E, scope: Scope, user: AuthedUser) => Promise<Response>) =>
@@ -78,7 +96,7 @@ function build<E extends ApiEvent>(
 				const scope = await scopeFor(event);
 				if (scope instanceof Response) return scope;
 				if (scope.kind === 'other') return fail(403, 'Requests from this origin are not allowed.');
-				const user = await auth.admin(event);
+				const user = await adminOf(event, scope);
 				if (!user) return fail(401, 'Sign in as an admin first.');
 				return await fn(event, scope, user);
 			} catch (e) {

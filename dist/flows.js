@@ -8,6 +8,11 @@ import { RequestError } from './errors.js';
 import { checkFiles, fileHeaders } from './files.js';
 import { canApprove, canFile, canSee, previewPattern } from './scope.js';
 import { ADMIN_KINDS, PREVIEW_KINDS, afterAdmin, cleanWhere, deriveTitle, latestKingPreview, MAX_TEXT, MAX_TITLE, oneLine } from './shared.js';
+/** A bad host fails at start-up. */
+export function checkFlowConfig(config) {
+    for (const host of Object.values(config.storefrontPreviewHosts ?? {}))
+        previewPattern(host);
+}
 const LIST_LIMIT = 200;
 function open(scope) {
     if (scope.kind === 'other')
@@ -35,8 +40,9 @@ function who(a, scope, fallback = 'Admin') {
     // The first word only, as #57 shows the first name.
     return name && !name.includes('@') ? name.split(/\s+/)[0] : fallback;
 }
-/** Only a link to the site, a listed origin or a preview host reaches the page. */
-export function safePreviewUrl(url, config) {
+/** Only a link to the site, a listed origin or the request's own preview host reaches the page:
+ *  the site's for its own requests (brand null), the brand's for a storefront's. */
+export function safePreviewUrl(url, config, brand = null) {
     if (!url || /[\s\\]/.test(url))
         return null;
     const m = /^(https:\/\/[^/?#@]+)([/?#]|$)/.exec(url);
@@ -45,7 +51,12 @@ export function safePreviewUrl(url, config) {
     const origin = m[1];
     if (origin === config.mainOrigin || config.linkOrigins?.includes(origin))
         return url;
-    return config.previewHost && previewPattern(config.previewHost).test(origin) ? url : null;
+    const host = brand === null
+        ? config.previewHost
+        : Object.hasOwn(config.storefrontPreviewHosts ?? {}, brand)
+            ? config.storefrontPreviewHosts[brand]
+            : undefined;
+    return host && previewPattern(host).test(origin) ? url : null;
 }
 const summary = (r, config, scope) => ({
     id: r.id,
@@ -56,7 +67,8 @@ const summary = (r, config, scope) => ({
     date_updated: r.date_updated,
     author: who(r.author, scope),
     pr_number: r.pr_number,
-    preview_url: safePreviewUrl(r.preview_url, config)
+    preview_url: safePreviewUrl(r.preview_url, config, r.brand),
+    brand: r.brand
 });
 const timeline = (e, kingId, scope) => ({
     id: e.id,

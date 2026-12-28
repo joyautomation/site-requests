@@ -18,9 +18,12 @@
 
 	let {
 		id,
-		commit
+		commit,
+		brandName = (b: string) => b
 	}: {
 		id: string;
+		/** What admins call a storefront, from its brand id. */
+		brandName?: (brand: string) => string;
 		/** The commit the admin looked at on the preview site (the bar's `?commit=`). When it is
 		 *  not the latest preview's commit, Send to production refuses. */
 		commit?: string;
@@ -128,7 +131,8 @@
 		{#if req}
 			<div class="head">
 				<StatusBadge status={req.status} waiting={req.waiting_on} />
-				{#if req.pr_number}<span class="muted">PR #{req.pr_number}</span>{/if}
+				{#if req.brand}<span class="muted">{brandName(req.brand)}</span>{/if}
+				{#if req.pr_number}<span class="muted">PR #{req.pr_number}{req.brand ? ` in ${brandName(req.brand)}` : ''}</span>{/if}
 				{#if req.where}<span class="muted">Where: {req.where}</span>{/if}
 			</div>
 			{#if req.preview_url}
