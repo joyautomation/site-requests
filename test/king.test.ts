@@ -347,6 +347,14 @@ describe('the events feed', () => {
 		expect(res.status).toBe(400);
 		expect((await res.json()).error).toBe('bad_cursor');
 	});
+	it('a store that fails is a 500, not bad_cursor (which would reset the watcher past events)', async () => {
+		const t = await king();
+		const head = (await (await t.call('events', '/events?head=1')).json()).cursor;
+		t.h.real.listEvents = async () => {
+			throw new Error('db down');
+		};
+		expect((await t.call('events', `/events?after=${head}`)).status).toBe(500);
+	});
 	it('without after, starts at the oldest', async () => {
 		const t = await king();
 		expect((await (await t.call('events', '/events')).json()).events[0].kind).toBe('filed');

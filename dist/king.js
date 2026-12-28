@@ -324,7 +324,8 @@ export function kingFlows({ store, auth, config, repos, pollMs = 2000 }) {
                         page = await store.listEvents({ after: cursor, limit: FEED_PAGE });
                     }
                     catch (e) {
-                        if (first && after !== undefined)
+                        // A refused cursor, or the store failing? Only when the store still answers is it the cursor.
+                        if (first && after !== undefined && (await store.listEvents({ limit: 1 }).then(() => true, () => false)))
                             throw new RequestError(400, 'bad_cursor');
                         throw e;
                     }
