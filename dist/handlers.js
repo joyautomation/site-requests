@@ -9,25 +9,50 @@
  *
  * Each one works out the Scope from the request itself and needs a signed-in
  * admin before it touches the store. None relies on the hook for that.
+ *
+ * createStorefrontApi gives the same six handlers to a storefront's server, which
+ * calls from its own host with its own token: the scope is that token's brand,
+ * never an Origin, and the admin is whoever the site's auth says the call is for.
  */
 import { RequestError } from './errors.js';
 import * as flows from './flows.js';
 import { filesOf, formOf } from './form.js';
-import { checkOrigins, scopeOf } from './scope.js';
+import { canFile, checkOrigins, scopeOf } from './scope.js';
 const PRIVATE = { 'cache-control': 'private, no-store' };
 const fail = (status, error) => Response.json({ ok: false, error }, { status, headers: PRIVATE });
 const ok = (body) => Response.json(body, { headers: PRIVATE });
-export function createRequestApi({ store, auth, config, isPreview }) {
+export function createRequestApi(api) {
+    const { config, auth } = api;
+    return build(api, async (event) => {
+        const scope = scopeOf(event.request, config);
+        return scope.kind === 'other' ? fail(403, 'Requests from this origin are not allowed.') : scope;
+    }, (event) => auth.admin(event));
+}
+export function createStorefrontApi(api) {
+    const { auth } = api;
+    return build(api, async (event) => {
+        const brand = await api.brandOf(event);
+        // Only a real brand name: never the empty string, which a store might read as "any".
+        if (typeof brand !== 'string' || !BRAND.test(brand))
+            return fail(401, 'Storefront token refused.');
+        return { kind: 'storefront', brand };
+    }, (event, scope) => (scope.kind === 'storefront' ? auth.admin(event, scope.brand) : Promise.resolve(null)));
+}
+const BRAND = /^[a-z0-9-]{1,40}$/;
+function build({ store, auth, config, isPreview, maxBody }, scopeFor, adminOf) {
     const deps = { store, auth, config };
     checkOrigins(config);
+    flows.checkFlowConfig(config);
     const handler = (fn) => async (event) => {
         try {
             if (isPreview)
                 return fail(404, 'Not found');
-            const scope = scopeOf(event.request, config);
+            const scope = await scopeFor(event);
+            if (scope instanceof Response)
+                return scope;
             if (scope.kind === 'other')
                 return fail(403, 'Requests from this origin are not allowed.');
-            const user = await auth.admin(event);
+            const user = await adminOf(event, scope);
             if (!user)
                 return fail(401, 'Sign in as an admin first.');
             return await fn(event, scope, user);
@@ -56,9 +81,9 @@ export function createRequestApi({ store, auth, config, isPreview }) {
         }),
         file: handler(async ({ request }, scope, user) => {
             // Refused before the body is read; the flow checks again.
-            if (scope.kind !== 'main')
+            if (!canFile(scope))
                 return fail(403, `File new requests on ${config.siteName}, not from a preview.`);
-            const f = await formOf(request, config.siteName);
+            const f = await formOf(request, config.siteName, maxBody);
             const r = await flows.fileRequest(deps, scope, user, {
                 text: String(f.get('text') ?? ''),
                 title: String(f.get('title') ?? ''),
@@ -70,7 +95,7 @@ export function createRequestApi({ store, auth, config, isPreview }) {
         }),
         get: handler(async ({ params }, scope, user) => ok(await flows.getRequest(deps, scope, user, params.id ?? ''))),
         event: handler(async ({ request, params }, scope, user) => {
-            const f = await formOf(request, config.siteName);
+            const f = await formOf(request, config.siteName, maxBody);
             const r = await flows.addAdminEvent(deps, scope, user, params.id ?? '', {
                 // The flow refuses anything that is not an admin kind.
                 kind: String(f.get('kind') ?? ''),

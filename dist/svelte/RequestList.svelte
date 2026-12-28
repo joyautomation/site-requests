@@ -5,7 +5,16 @@
 	import { isOpen, when } from './ui.js';
 	import type { RequestSummary } from '../shared.js';
 
-	let { backHref = '/admin', title = 'Requests' }: { backHref?: string; title?: string } = $props();
+	let {
+		backHref = '/admin',
+		title = 'Requests',
+		brandName = (b: string) => b
+	}: {
+		backHref?: string;
+		title?: string;
+		/** What admins call a storefront, from its brand id; a storefront's requests carry it. */
+		brandName?: (brand: string) => string;
+	} = $props();
 
 	let requests = $state<RequestSummary[] | null>(null);
 	let error = $state('');
@@ -38,7 +47,7 @@
 					{#each g.list as r (r.id)}
 						<li>
 							<a href="/admin/requests/{r.id}" class="item" class:mine={r.waiting_on === 'admin'}>
-								<span class="t">{r.title}</span>
+								<span class="t">{#if r.brand}<span class="store">{brandName(r.brand)}</span> {/if}{r.title}</span>
 								<span class="m">
 									<StatusBadge status={r.status} waiting={r.waiting_on} />
 									<span class="muted">{r.author ?? ''} · {when(r.date_updated ?? r.date_created)}</span>
@@ -53,6 +62,12 @@
 </div>
 
 <style>
+	.store {
+		font-weight: 600;
+	}
+	.store::after {
+		content: ':';
+	}
 	.page {
 		padding: 0 var(--sr-page-pad, 1rem) 2rem;
 	}

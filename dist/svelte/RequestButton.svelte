@@ -2,7 +2,14 @@
 	import Button from './Button.svelte';
 	import { composer as c } from './composer.svelte.js';
 
-	let { signInHref = '/admin/login?next=/admin/requests' }: { signInHref?: string } = $props();
+	let {
+		signInHref = '/admin/login?next=/admin/requests',
+		listHref = '/admin/requests'
+	}: {
+		signInHref?: string;
+		/** The request list; a storefront links to the main site's. */
+		listHref?: string;
+	} = $props();
 </script>
 
 <div class="bar" role="region" aria-label="Site requests">
@@ -11,7 +18,7 @@
 	{:else}
 		<Button onclick={() => c.open?.()}>Request</Button>
 	{/if}
-	<a class="list" href="/admin/requests"
+	<a class="list" href={listHref}
 		>Requests{#if c.waiting > 0}<span class="badge" title="{c.waiting} waiting on you"
 				>{c.waiting}</span
 			>{/if}</a

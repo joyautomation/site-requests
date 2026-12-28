@@ -30,7 +30,15 @@ export type FlowConfig = OriginConfig & {
 	siteName: string;
 	/** Other origins a request's preview link may point at, such as staging. */
 	linkOrigins?: string[];
+	/** Each storefront's preview host, e.g. `{ tww: 'preview.thingswithwords.shop' }`: a request of
+	 *  that brand may link to `https://pr-N.<host>`. The site's own `previewHost` is for its own requests. */
+	storefrontPreviewHosts?: Record<string, string>;
 };
+
+/** A bad host fails at start-up. */
+export function checkFlowConfig(config: FlowConfig): void {
+	for (const host of Object.values(config.storefrontPreviewHosts ?? {})) previewPattern(host);
+}
 
 export type Deps = { store: RequestStore; auth: Pick<RequestAuth, 'reject' | 'kingId' | 'approvers'>; config: FlowConfig };
 
@@ -63,14 +71,21 @@ function who(a: AuthorRef, scope: Scope, fallback = 'Admin'): string | null {
 	return name && !name.includes('@') ? name.split(/\s+/)[0] : fallback;
 }
 
-/** Only a link to the site, a listed origin or a preview host reaches the page. */
-export function safePreviewUrl(url: string | null | undefined, config: FlowConfig): string | null {
+/** Only a link to the site, a listed origin or the request's own preview host reaches the page:
+ *  the site's for its own requests (brand null), the brand's for a storefront's. */
+export function safePreviewUrl(url: string | null | undefined, config: FlowConfig, brand: string | null = null): string | null {
 	if (!url || /[\s\\]/.test(url)) return null;
 	const m = /^(https:\/\/[^/?#@]+)([/?#]|$)/.exec(url);
 	if (!m) return null;
 	const origin = m[1];
 	if (origin === config.mainOrigin || config.linkOrigins?.includes(origin)) return url;
-	return config.previewHost && previewPattern(config.previewHost).test(origin) ? url : null;
+	const host =
+		brand === null
+			? config.previewHost
+			: Object.hasOwn(config.storefrontPreviewHosts ?? {}, brand)
+				? config.storefrontPreviewHosts![brand]
+				: undefined;
+	return host && previewPattern(host).test(origin) ? url : null;
 }
 
 const summary = (r: StoredRequest, config: FlowConfig, scope: Scope): RequestSummary => ({
@@ -82,7 +97,8 @@ const summary = (r: StoredRequest, config: FlowConfig, scope: Scope): RequestSum
 	date_updated: r.date_updated,
 	author: who(r.author, scope),
 	pr_number: r.pr_number,
-	preview_url: safePreviewUrl(r.preview_url, config)
+	preview_url: safePreviewUrl(r.preview_url, config, r.brand),
+	brand: r.brand
 });
 
 const timeline = (e: StoredEvent, kingId: string, scope: Scope): TimelineEvent => ({
@@ -95,7 +111,14 @@ const timeline = (e: StoredEvent, kingId: string, scope: Scope): TimelineEvent =
 	files: e.files
 });
 
-/** A preview always gets its own PR's requests, whatever `pr` asks. */
+/** What the store is asked for: a preview always gets its own PR's requests of the site itself
+ *  (brand null), whatever `pr` asks; a storefront always gets its own brand's. */
+function scoped(scope: Scope, pr: number | undefined): { pr?: number; brand?: string | null } {
+	if (scope.kind === 'preview') return { pr: scope.pr, brand: null };
+	if (scope.kind === 'storefront') return { pr, brand: scope.brand };
+	return { pr };
+}
+
 export async function listRequests(
 	deps: Deps,
 	scope: Scope,
@@ -105,17 +128,18 @@ export async function listRequests(
 	open(scope);
 	await mayRead(deps, user);
 	const { store, config } = deps;
-	const pr = scope.kind === 'preview' ? scope.pr : query.pr;
-	const rows = await store.listRequests({ open: query.open, pr, limit: LIST_LIMIT });
-	return rows.map((r) => summary(r, config, scope));
+	const rows = await store.listRequests({ open: query.open, ...scoped(scope, query.pr), limit: LIST_LIMIT });
+	// The store filtered; this is the second lock.
+	return rows.filter((r) => canSee(scope, r)).map((r) => summary(r, config, scope));
 }
 
-/** For the Request button's badge; on a preview it counts that PR's only. */
+/** For the Request button's badge; on a preview it counts that PR's only, on a storefront its brand's. */
 export async function waitingCount(deps: Deps, scope: Scope, user: AuthedUser): Promise<number> {
 	open(scope);
 	await mayWrite(deps, scope, user);
 	if (scope.kind === 'main') return deps.store.waitingCount();
-	return (await deps.store.listRequests({ pr: scope.pr, waitingOn: 'admin' })).length;
+	const rows = await deps.store.listRequests({ ...scoped(scope, undefined), waitingOn: 'admin' });
+	return rows.filter((r) => canSee(scope, r)).length;
 }
 
 export async function getRequest(
@@ -129,7 +153,7 @@ export async function getRequest(
 	const { store, auth, config } = deps;
 	const found = await store.getRequest(id);
 	if (!found) throw new RequestError(404, 'No such request.');
-	// 404 for both, so a preview can't tell another PR's request from a missing one.
+	// 404 for both, so a preview or a storefront can't tell another's request from a missing one.
 	if (!canSee(scope, found.request)) throw new RequestError(404, 'No such request.');
 	const kingId = await auth.kingId();
 	const r = found.request;
@@ -175,6 +199,8 @@ export async function fileRequest(
 ): Promise<{ id: string; title: string }> {
 	if (!canFile(scope))
 		throw new RequestError(403, `File new requests on ${deps.config.siteName}, not from a preview.`);
+	// A storefront files for its own brand only: the brand comes from its token, never the form.
+	const brand = scope.kind === 'storefront' ? scope.brand : null;
 	await mayWrite(deps, scope, user);
 	const text = checkText(input.text);
 	const checked = await checkFiles(input.files);
@@ -184,7 +210,7 @@ export async function fileRequest(
 	const files = await upload(deps.store, checked);
 	try {
 		const { id } = await deps.store.createRequest(
-			{ title, body: text, where: cleanWhere(input.where) || null, ui: !!input.ui, brand: null },
+			{ title, body: text, where: cleanWhere(input.where) || null, ui: !!input.ui, brand },
 			{ body: text || null, author: authorRef(user), files }
 		);
 		return { id, title };
@@ -216,6 +242,9 @@ export async function addAdminEvent(
 		throw new RequestError(403, `Send to production from ${deps.config.siteName}, not from a preview.`);
 	if (scope.kind === 'preview' && !PREVIEW_KINDS.includes(input.kind))
 		throw new RequestError(403, `Do that on ${deps.config.siteName}, not from a preview.`);
+	// A storefront's server is not the site: the same actions as a preview, no more.
+	if (scope.kind === 'storefront' && !PREVIEW_KINDS.includes(input.kind))
+		throw new RequestError(403, `Do that on ${deps.config.siteName}.`);
 	await mayWrite(deps, scope, user);
 	// Ship-check checks this again before anything ships; refusing here keeps a non-approver
 	// from parking the request in `shipping` where no approver can send it.
@@ -274,14 +303,14 @@ export async function addAdminEvent(
 }
 
 /** A request's file as a sandboxed response, or null (404). Only files on an
- *  event; a preview gets only those of its own PR's request. */
+ *  event; a preview or a storefront gets only those of a request it may see. */
 export async function fetchFile(deps: Deps, scope: Scope, user: AuthedUser, fileId: string): Promise<Response | null> {
 	open(scope);
 	await mayRead(deps, user);
 	const { store } = deps;
 	const file = await store.getFile(fileId);
 	if (!file) return null;
-	if (scope.kind === 'preview') {
+	if (scope.kind !== 'main') {
 		const found = await store.getRequest(file.requestId);
 		if (!found || !canSee(scope, found.request)) return null;
 	}

@@ -43,8 +43,15 @@ export function previewPrOf(origin, previewHost) {
     const m = previewPattern(previewHost).exec(origin);
     return m ? Number(m[1]) : null;
 }
-/** May this origin read, or post to, this request? */
-export const canSee = (scope, request) => scope.kind === 'main' || (scope.kind === 'preview' && request.pr_number === scope.pr);
-/** Filing a request and Send to production happen on the site itself only. */
-export const canFile = (scope) => scope.kind === 'main';
+/**
+ * May this caller read, or post to, this request? A preview sees only the site's own
+ * requests (brand null): a storefront's PR numbers are another repository's, so PR 13
+ * of a storefront is not this site's PR 13.
+ */
+export const canSee = (scope, request) => scope.kind === 'main' ||
+    (scope.kind === 'preview' && request.brand === null && request.pr_number === scope.pr) ||
+    (scope.kind === 'storefront' && request.brand === scope.brand);
+/** Filing happens on the site itself, or on a storefront for its own brand. Send to
+ *  production happens on the site itself only. */
+export const canFile = (scope) => scope.kind === 'main' || scope.kind === 'storefront';
 export const canApprove = (scope) => scope.kind === 'main';

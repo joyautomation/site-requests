@@ -23,7 +23,9 @@
 		remote = false,
 		onsent,
 		siteName = 'the site',
-		isDark = () => matchMedia('(prefers-color-scheme: dark)').matches
+		isDark = () => matchMedia('(prefers-color-scheme: dark)').matches,
+		requestHref = (id: string) => `/admin/requests/${encodeURIComponent(id)}`,
+		totalLimit
 	}: {
 		followUp?: { id: string; title: string } | null;
 		remote?: boolean;
@@ -32,6 +34,11 @@
 		siteName?: string;
 		/** Whether the page is showing dark; a site with a theme switch passes its own. */
 		isDark?: () => boolean;
+		/** Where "Filed. View it" goes; a storefront links to the request on the main site. */
+		requestHref?: (id: string) => string;
+		/** A cap on all attachments together, with the sentence shown when it is passed (a
+		 *  storefront's proxy carries less than the site itself). */
+		totalLimit?: { max: number; note: string };
 	} = $props();
 	const note = $derived(remoteTotalNote(siteName));
 	const local = $state({
@@ -104,7 +111,7 @@
 
 	function add(files: File[]) {
 		// From a preview the files go as base64 JSON, so they share a smaller cap.
-		const r = addFiles(s.files, files, remote ? { max: MAX_REMOTE_TOTAL, note } : undefined);
+		const r = addFiles(s.files, files, totalLimit ?? (remote ? { max: MAX_REMOTE_TOTAL, note } : undefined));
 		s.files = r.files;
 		s.msg = r.errors.length ? { ok: false, text: r.errors.join(' ') } : null;
 	}
@@ -169,7 +176,7 @@
 </script>
 
 {#if !followUp && c.filed}
-	<a class="filed" href="/admin/requests/{c.filed}">Filed. View it</a>
+	<a class="filed" href={requestHref(c.filed)}>Filed. View it</a>
 {/if}
 
 <dialog bind:this={dlg} class="rdlg" aria-labelledby="req-title" closedby="any">

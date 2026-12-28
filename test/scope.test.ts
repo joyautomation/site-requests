@@ -64,14 +64,25 @@ describe('scopeOf', () => {
 describe('what a scope may do', () => {
 	const main = { kind: 'main' } as const;
 	const pr57 = { kind: 'preview', pr: 57 } as const;
+	const tww = { kind: 'storefront', brand: 'tww' } as const;
 	const other = { kind: 'other' } as const;
+	const site = (pr_number: number | null) => ({ pr_number, brand: null });
 	it('shows a preview its own PR request only', () => {
-		expect([57, 58, null].map((pr_number) => canSee(pr57, { pr_number }))).toEqual([true, false, false]);
-		expect(canSee(main, { pr_number: null })).toBe(true);
-		expect(canSee(other, { pr_number: 57 })).toBe(false);
+		expect([57, 58, null].map((pr_number) => canSee(pr57, site(pr_number)))).toEqual([true, false, false]);
+		expect(canSee(main, site(null))).toBe(true);
+		expect(canSee(other, site(57))).toBe(false);
 	});
-	it('files and approves on the site itself only', () => {
-		for (const can of [canFile, canApprove]) expect([main, pr57, other].map(can)).toEqual([true, false, false]);
+	it("never shows a preview a storefront's request with the same PR number (another repository's PR)", () => {
+		expect(canSee(pr57, { pr_number: 57, brand: 'tww' })).toBe(false);
+	});
+	it("shows a storefront its own brand's requests only, whatever the PR", () => {
+		expect([57, null].map((pr_number) => canSee(tww, { pr_number, brand: 'tww' }))).toEqual([true, true]);
+		for (const brand of [null, 'other', 'TWW', ''] as const) expect(canSee(tww, { pr_number: 57, brand })).toBe(false);
+		expect(canSee(main, { pr_number: 57, brand: 'tww' })).toBe(true);
+	});
+	it('files on the site and on a storefront; approves on the site itself only', () => {
+		expect([main, pr57, tww, other].map(canFile)).toEqual([true, false, true, false]);
+		expect([main, pr57, tww, other].map(canApprove)).toEqual([true, false, false, false]);
 	});
 });
 

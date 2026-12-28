@@ -6,20 +6,25 @@ export type FlowConfig = OriginConfig & {
     siteName: string;
     /** Other origins a request's preview link may point at, such as staging. */
     linkOrigins?: string[];
+    /** Each storefront's preview host, e.g. `{ tww: 'preview.thingswithwords.shop' }`: a request of
+     *  that brand may link to `https://pr-N.<host>`. The site's own `previewHost` is for its own requests. */
+    storefrontPreviewHosts?: Record<string, string>;
 };
+/** A bad host fails at start-up. */
+export declare function checkFlowConfig(config: FlowConfig): void;
 export type Deps = {
     store: RequestStore;
     auth: Pick<RequestAuth, 'reject' | 'kingId' | 'approvers'>;
     config: FlowConfig;
 };
-/** Only a link to the site, a listed origin or a preview host reaches the page. */
-export declare function safePreviewUrl(url: string | null | undefined, config: FlowConfig): string | null;
-/** A preview always gets its own PR's requests, whatever `pr` asks. */
+/** Only a link to the site, a listed origin or the request's own preview host reaches the page:
+ *  the site's for its own requests (brand null), the brand's for a storefront's. */
+export declare function safePreviewUrl(url: string | null | undefined, config: FlowConfig, brand?: string | null): string | null;
 export declare function listRequests(deps: Deps, scope: Scope, user: AuthedUser, query?: {
     open?: boolean;
     pr?: number;
 }): Promise<RequestSummary[]>;
-/** For the Request button's badge; on a preview it counts that PR's only. */
+/** For the Request button's badge; on a preview it counts that PR's only, on a storefront its brand's. */
 export declare function waitingCount(deps: Deps, scope: Scope, user: AuthedUser): Promise<number>;
 export declare function getRequest(deps: Deps, scope: Scope, user: AuthedUser, id: string): Promise<{
     request: RequestDetail;
@@ -53,5 +58,5 @@ export declare function addAdminEvent(deps: Deps, scope: Scope, user: AuthedUser
     status: Status;
 }>;
 /** A request's file as a sandboxed response, or null (404). Only files on an
- *  event; a preview gets only those of its own PR's request. */
+ *  event; a preview or a storefront gets only those of a request it may see. */
 export declare function fetchFile(deps: Deps, scope: Scope, user: AuthedUser, fileId: string): Promise<Response | null>;

@@ -7,8 +7,11 @@
 export type Scope =
 	/** The site itself: everything its signed-in admin may do. */
 	| { kind: 'main' }
-	/** https://pr-N.<previewHost>: only PR N's request; no approve, no filing. */
+	/** https://pr-N.<previewHost>: only PR N's request of the site itself; no approve, no filing. */
 	| { kind: 'preview'; pr: number }
+	/** A storefront's server, by its own token (createStorefrontApi): only that brand's
+	 *  requests; it files them for that brand; no approve, revert or reopen. */
+	| { kind: 'storefront'; brand: string }
 	/** Anything else: nothing. */
 	| { kind: 'other' };
 
@@ -62,10 +65,17 @@ export function previewPrOf(origin: string, previewHost: string): number | null 
 	return m ? Number(m[1]) : null;
 }
 
-/** May this origin read, or post to, this request? */
-export const canSee = (scope: Scope, request: { pr_number: number | null }): boolean =>
-	scope.kind === 'main' || (scope.kind === 'preview' && request.pr_number === scope.pr);
+/**
+ * May this caller read, or post to, this request? A preview sees only the site's own
+ * requests (brand null): a storefront's PR numbers are another repository's, so PR 13
+ * of a storefront is not this site's PR 13.
+ */
+export const canSee = (scope: Scope, request: { pr_number: number | null; brand: string | null }): boolean =>
+	scope.kind === 'main' ||
+	(scope.kind === 'preview' && request.brand === null && request.pr_number === scope.pr) ||
+	(scope.kind === 'storefront' && request.brand === scope.brand);
 
-/** Filing a request and Send to production happen on the site itself only. */
-export const canFile = (scope: Scope): boolean => scope.kind === 'main';
+/** Filing happens on the site itself, or on a storefront for its own brand. Send to
+ *  production happens on the site itself only. */
+export const canFile = (scope: Scope): boolean => scope.kind === 'main' || scope.kind === 'storefront';
 export const canApprove = (scope: Scope): boolean => scope.kind === 'main';
