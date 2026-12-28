@@ -4,7 +4,7 @@
  *   site-requests-king list [--all]
  *   site-requests-king show <id>
  *   site-requests-king files <id> <dir>
- *   site-requests-king post <id> <kind> [--status S] [--sha SHA --pr N --preview URL] [--body-file F | < body]
+ *   site-requests-king post <id> <kind> [--status S] [--sha SHA --pr N --preview URL] [--body-file F]
  *   site-requests-king ship-check <id> [--dry-run]
  *   site-requests-king release <id> --reason TEXT
  *   site-requests-king watch [--wait 50]
@@ -12,7 +12,9 @@
  *
  * kind is one of: status, question, reply, preview, live, declined. The site decides every status move.
  * A preview needs --sha (the full 40-character head commit it shows), --pr and --preview (a URL on the
- * request's own preview host for that PR); it links the request to that PR.
+ * request's own preview host for that PR); it links the request to that PR. The body comes from
+ * --body-file F, or stdin with `--body-file -`; without it there is none (stdin is never read unasked:
+ * an agent's shell holds it open and the post would hang). question and reply need one.
  *
  * ship-check reads the PR head (`gh pr view`), and only when it is the approved commit asks the site to
  * claim the request (shipping -> merging). It then exits 0 and prints `repo=<owner/name> pr=<N> sha=<sha>`.

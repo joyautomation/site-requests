@@ -58,7 +58,7 @@ describe('king token', () => {
 	});
 	it('every king route answers 401 without it, and 404 on a preview deployment', async () => {
 		const { h, call } = await king();
-		for (const name of ['list', 'show', 'shipCheck', 'file', 'events', 'repos'] as const) {
+		for (const name of ['list', 'show', 'shipCheck', 'ship', 'release', 'file', 'events', 'repos'] as const) {
 			expect((await call(name, '/x', { token: null })).status).toBe(401);
 			expect((await call(name, '/x', { token: 'nope'.repeat(10) })).status).toBe(401);
 		}
@@ -66,7 +66,8 @@ describe('king token', () => {
 		expect((await call('post', '/x', { method: 'POST', token: null, body: '{}', headers: { 'content-type': 'application/json' } })).status).toBe(401);
 		expect((await h.events()).length).toBe(before);
 		const prev = await king({}, { isPreview: true });
-		expect((await prev.call('list', '/requests')).status).toBe(404);
+		for (const name of ['list', 'show', 'post', 'shipCheck', 'ship', 'release', 'file', 'events', 'repos'] as const)
+			expect((await prev.call(name, '/x', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })).status, name).toBe(404);
 	});
 	it('the admin routes never accept the king token', async () => {
 		const h = await harness();
@@ -109,6 +110,29 @@ describe('king kinds and moves', () => {
 		expect(afterKing('status', 'reverting', 'live')?.status).toBe('live');
 		expect(afterKing('status', 'preview', 'live')).toBeNull();
 	});
+	it('afterKing over every kind x from x to matches the table (S6e)', () => {
+		// The only moves; everything else is null. A note (no --status, or the status it has) is allowed from anywhere.
+		const MOVES: Record<string, string> = {
+			'question new': 'question', 'question working': 'question', 'question question': 'question', 'question preview': 'question',
+			'preview new': 'preview', 'preview working': 'preview', 'preview question': 'preview', 'preview preview': 'preview', 'preview shipping': 'preview',
+			'live merging': 'live',
+			'declined new': 'declined', 'declined working': 'declined', 'declined question': 'declined', 'declined preview': 'declined', 'declined shipping': 'declined'
+		};
+		const SET: Record<string, string[]> = {
+			working: ['new', 'question', 'preview', 'shipping', 'merging'],
+			reverted: ['reverting'],
+			live: ['reverting']
+		};
+		const IMPLIED: Record<string, string> = { question: 'question', preview: 'preview', live: 'live', declined: 'declined' };
+		for (const kind of KING_KINDS)
+			for (const from of STATUSES)
+				for (const to of [undefined, ...STATUSES]) {
+					let want: string | null;
+					if (kind === 'status' || kind === 'reply') want = to === undefined || to === from ? from : SET[to]?.includes(from) ? to : null;
+					else want = to !== undefined && to !== IMPLIED[kind] ? null : (MOVES[`${kind} ${from}`] ?? null);
+					expect(afterKing(kind, from, to)?.status ?? null, `${kind} ${from} -> ${to}`).toBe(want);
+				}
+	});
 	it('a kind that implies a status refuses another', () => {
 		expect(afterKing('preview', 'working', 'working')).toBeNull();
 		expect(afterKing('question', 'working', 'question')).toEqual({ status: 'question', waiting_on: 'admin' });
@@ -128,6 +152,42 @@ describe('king kinds and moves', () => {
 		expect(await ok.json()).toEqual({ ok: true, status: 'working' });
 		const last = (await h.events()).at(-1)!;
 		expect(last).toMatchObject({ kind: 'reply', body: 'on it', author: { id: KING.id } });
+	});
+	it('a king id that fails moves nothing: no status without its event (S4)', async () => {
+		const t = await king();
+		await t.approve();
+		await t.call('ship', `/requests/${t.h.id}/ship`, t.json({ sha: SHA }));
+		expect(await t.h.status()).toBe('merging');
+		t.h.deps.auth.kingId = async () => {
+			throw new Error('auth down');
+		};
+		for (const body of [{ kind: 'live' }, { kind: 'status', status: 'working', body: 'x' }]) {
+			t.h.calls.length = 0;
+			expect((await t.postEv(body)).status).toBe(500);
+			expect(t.h.writes()).toEqual([]);
+			expect(await t.h.status()).toBe('merging');
+		}
+		const d = await king({ status: 'working' });
+		d.h.deps.auth.kingId = async () => {
+			throw new Error('auth down');
+		};
+		expect((await d.postEv({ kind: 'declined', body: 'no' })).status).toBe(500);
+		expect(await d.h.status()).toBe('working');
+	});
+	it('a king post that loses its compare-and-set is a 409 with no event', async () => {
+		const { h, postEv } = await king();
+		const before = (await h.events()).length;
+		h.fail.cas = true;
+		expect((await postEv({ kind: 'question', body: '?' })).status).toBe(409);
+		expect((await h.events()).length).toBe(before);
+		expect(await h.status()).toBe('preview');
+	});
+	it('a non-string status or body is a 400, not dropped (N4)', async () => {
+		const { h, postEv } = await king();
+		h.calls.length = 0;
+		expect((await postEv({ kind: 'status', status: 5, body: 'x' })).status).toBe(400);
+		expect((await postEv({ kind: 'reply', body: ['x'] })).status).toBe(400);
+		expect(h.writes()).toEqual([]);
 	});
 	it('a failed event write moves the status back', async () => {
 		const { h, postEv } = await king();
@@ -170,7 +230,11 @@ describe('post preview', () => {
 			'https://pr-9.preview.example.com.evil.com',
 			'http://pr-9.preview.example.com',
 			'https://pr-09.preview.example.com',
-			'javascript:alert(1)'
+			'https://pr-9.preview.example.com@evil.example/',
+			'javascript:alert(1)',
+			'https://pr-9.preview.example.com/\x1b[2J', // N3: control and format characters, and length
+			'https://pr-9.preview.example.com/\u202egnp.exe',
+			`https://pr-9.preview.example.com/${'a'.repeat(500)}`
 		])
 			expect((await postEv(preview(9, url))).status, url).toBe(400);
 		expect((await postEv(preview(9, 'https://pr-9.preview.example.com'))).status).toBe(200);
@@ -289,11 +353,46 @@ describe('ship-check and the merging claim (S4)', () => {
 		expect((await ship(t)).status).toBe(409);
 		expect(await t.h.status()).toBe('shipping');
 	});
-	it('refuses a brand with no repository configured', async () => {
+	it('refuses an approved request of a brand with no repository configured (S6a)', async () => {
 		const t = await king();
 		const { id } = await t.h.real.createRequest({ title: 'x', body: 'b', where: null, ui: false, brand: 'zed' }, { body: 'b', author: ADMIN, files: [] });
+		const p = await t.h.real.appendEvent(id, { kind: 'preview', body: previewBody(SHA, ''), author: KING, files: [] });
+		await t.h.real.setPreview(id, { pr_number: 5, preview_url: 'https://pr-5.preview.zed.shop' });
+		await t.h.real.appendEvent(id, { kind: 'approve', body: `Preview ${p.id}`, author: ADMIN, files: [] });
+		await t.h.real.casStatus(id, 'new', { status: 'shipping', waiting_on: 'king' });
 		const dry = await (await t.call('shipCheck', `/requests/${id}/ship`, {}, id)).json();
-		expect(dry.ok).toBe(false);
+		expect(dry).toEqual({ ok: false, reason: 'no repository is configured for brand zed' });
+		const res = await t.call('ship', `/requests/${id}/ship`, t.json({ sha: SHA }), id);
+		expect(res.status).toBe(409);
+		expect((await res.json()).error).toBe('No repository is configured for brand zed.');
+		expect((await t.h.real.getRequest(id))!.request.status).toBe('shipping');
+	});
+	it('a claim lost to another claim (shipping -> merging first) is a 409 that writes nothing (S6b)', async () => {
+		const t = await king();
+		await t.approve();
+		const before = (await t.h.events()).length;
+		t.h.fail.beforeCas = async () => void (await t.h.real.casStatus(t.h.id, 'shipping', { status: 'merging', waiting_on: 'king' }));
+		const res = await ship(t);
+		expect(res.status).toBe(409);
+		expect((await res.json()).error).toContain('changed just now');
+		expect((await t.h.events()).length).toBe(before);
+	});
+	it('a store error in the re-check after the claim gives the request back (S3)', async () => {
+		const t = await king();
+		await t.approve();
+		const real = t.h.real.getRequest.bind(t.h.real);
+		let n = 0;
+		t.h.real.getRequest = async (id) => {
+			// The first read is the check, the second the re-check after the claim.
+			if (++n === 2) throw new Error('db blip');
+			return real(id);
+		};
+		expect((await ship(t)).status).toBe(500);
+		t.h.real.getRequest = real;
+		expect(await t.h.status()).toBe('shipping');
+		expect((await t.h.events()).some((e) => e.body?.startsWith('Merging'))).toBe(false);
+		expect((await ship(t)).status).toBe(200);
+		expect(await t.h.status()).toBe('merging');
 	});
 	it('live only from merging; release goes back to shipping with the reason; neither leaves it stuck', async () => {
 		const t = await king();
@@ -352,6 +451,20 @@ describe('the events feed', () => {
 		const head = (await (await t.call('events', '/events?head=1')).json()).cursor;
 		t.h.real.listEvents = async () => {
 			throw new Error('db down');
+		};
+		expect((await t.call('events', `/events?after=${head}`)).status).toBe(500);
+	});
+	it('one failed query is a 500 even when the store answers again at once (S5)', async () => {
+		const t = await king();
+		const head = (await (await t.call('events', '/events?head=1')).json()).cursor;
+		const real = t.h.real.listEvents.bind(t.h.real);
+		let once = true;
+		t.h.real.listEvents = async (q) => {
+			if (once) {
+				once = false;
+				throw new Error('connection reset');
+			}
+			return real(q);
 		};
 		expect((await t.call('events', `/events?after=${head}`)).status).toBe(500);
 	});

@@ -9,6 +9,8 @@ export declare class KingApiError extends Error {
     status: number;
     constructor(status: number, message: string);
 }
+/** A token goes in a header: one run of printable ASCII, no spaces or newlines. */
+export declare const KING_TOKEN_CHARS: RegExp;
 export type KingClientOptions = {
     /** The site's origin, e.g. `https://example.com`. */
     baseUrl: string;

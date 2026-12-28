@@ -9,7 +9,7 @@
  * ship-check runs here and claims the request (shipping -> merging) before the merge.
  */
 import { approvedPreviewOf, previewBody, SHA, shipCheck, type ShipEvent, type ShipResult } from './agent.js';
-import { RequestError } from './errors.js';
+import { isBadCursor, RequestError } from './errors.js';
 import { fileHeaders } from './files.js';
 import { safePreviewUrl, type FlowConfig } from './flows.js';
 import { checkOrigins, previewOf, previewPattern } from './scope.js';
@@ -87,6 +87,7 @@ export const MAX_WAIT_S = 50;
 export const SHIP_EVENTS_LIMIT = 500;
 const MAX_KING_BODY = 64 * 1024;
 const FEED_PAGE = 100;
+const MAX_PREVIEW_URL = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** At least this long, or the token is refused whatever is sent. */
@@ -243,6 +244,8 @@ export function kingFlows({ store, auth, config, repos, pollMs = 2000 }: Omit<Ki
 				if (!Number.isInteger(pr) || (pr as number) < 1 || (pr as number) > 999999)
 					throw new RequestError(400, 'A preview needs --pr, the pull request number.');
 				const url = typeof input.preview === 'string' ? input.preview : '';
+				if (url.length > MAX_PREVIEW_URL || /[\p{Cc}\p{Cf}]/u.test(url))
+					throw new RequestError(400, `A preview URL is at most ${MAX_PREVIEW_URL} characters, with no control or format characters.`);
 				// On the request's own preview host (its brand's, or the site's for brand null) and for this very PR:
 				// not the site itself, not a link origin, not another brand's preview.
 				const at = safePreviewUrl(url, config, request.brand) ? previewUrlPr(url, config, request.brand) : null;
@@ -256,10 +259,11 @@ export function kingFlows({ store, auth, config, repos, pollMs = 2000 }: Omit<Ki
 					409,
 					`A ${kind}${input.status ? ` to ${input.status}` : ''} isn't possible while the request is ${request.status}.`
 				);
+			// Everything that can fail without writing runs before the move: a status never moves without its event.
+			const me = await king();
 			const was = { status: request.status, waiting_on: request.waiting_on };
 			if (!(await store.casStatus(id, was.status, next)))
 				throw new RequestError(409, 'The request changed just now. Show it again and retry.');
-			const me = await king();
 			let linkedNow = false;
 			let written: StoredEvent | null = null;
 			try {
@@ -331,10 +335,16 @@ export function kingFlows({ store, auth, config, repos, pollMs = 2000 }: Omit<Ki
 			const back = { status: 'shipping' as const, waiting_on: 'king' as const };
 			if (!(await store.casStatus(id, 'shipping', claimed)))
 				throw new RequestError(409, 'The request changed just now. Run ship-check again.');
-			const again = await verdict(id);
-			if (!again.v.ok || again.v.sha !== v.sha || again.v.pr !== v.pr) {
-				await undo(id, 'merging', back, 'it changed during the claim');
-				throw new RequestError(409, 'The request changed during the claim. Run ship-check again.');
+			// From here every way out but success gives the request back: a claim stands only re-checked and on the timeline.
+			try {
+				const again = await verdict(id);
+				if (!again.v.ok || again.v.sha !== v.sha || again.v.pr !== v.pr) {
+					await undo(id, 'merging', back, 'it changed during the claim');
+					throw new RequestError(409, 'The request changed during the claim. Run ship-check again.');
+				}
+			} catch (e) {
+				if (!(e instanceof RequestError)) await undo(id, 'merging', back, 'the re-check after the claim failed');
+				throw e;
 			}
 			try {
 				await store.appendEvent(id, { kind: 'status', body: `Merging ${repo} PR #${v.pr} at ${v.sha}`, author: await king(), files: [] });
@@ -381,19 +391,16 @@ export function kingFlows({ store, auth, config, repos, pollMs = 2000 }: Omit<Ki
 			const kingId = await auth.kingId();
 			const until = Date.now() + waitMs;
 			let cursor = after;
-			let first = true;
 			for (;;) {
 				for (;;) {
 					let page;
 					try {
 						page = await store.listEvents({ after: cursor, limit: FEED_PAGE });
 					} catch (e) {
-						// A refused cursor, or the store failing? Only when the store still answers is it the cursor.
-						if (first && after !== undefined && (await store.listEvents({ limit: 1 }).then(() => true, () => false)))
-							throw new RequestError(400, 'bad_cursor');
+						// Only the store can tell a cursor it did not make from its own failure (a 500 keeps the watcher's cursor).
+						if (isBadCursor(e)) throw new RequestError(400, 'bad_cursor');
 						throw e;
 					}
-					first = false;
 					cursor = page.cursor;
 					const theirs = page.events.filter((e) => e.author.id !== kingId);
 					if (theirs.length) {
@@ -462,6 +469,13 @@ function concat(chunks: Uint8Array[], size: number): Uint8Array {
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+/** A string, or absent; anything else is refused rather than dropped. */
+function strOpt(j: Record<string, unknown>, key: string): string | undefined {
+	const v = j[key];
+	if (v === undefined || v === null) return undefined;
+	if (typeof v !== 'string') throw new RequestError(400, `${key} must be a string.`);
+	return v;
+}
 
 /**
  * The king's route handlers. A site mounts them at (KING_BASE = /api/site-requests/king):
@@ -502,11 +516,11 @@ export function createKingApi<E extends KingEventArg>(api: KingApiConfig<E>) {
 			const j = await jsonOf(request);
 			const r = await flows.post(params.id ?? '', {
 				kind: str(j.kind) as KingKind,
-				body: str(j.body),
-				status: str(j.status) as Status | undefined,
-				sha: str(j.sha),
+				body: strOpt(j, 'body'),
+				status: strOpt(j, 'status') as Status | undefined,
+				sha: strOpt(j, 'sha'),
 				pr: typeof j.pr === 'number' ? j.pr : j.pr === undefined ? undefined : NaN,
-				preview: str(j.preview)
+				preview: strOpt(j, 'preview')
 			});
 			return ok({ ok: true, ...r });
 		}),

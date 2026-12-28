@@ -7,10 +7,15 @@ export class KingApiError extends Error {
         this.name = 'KingApiError';
     }
 }
+/** A token goes in a header: one run of printable ASCII, no spaces or newlines. */
+export const KING_TOKEN_CHARS = /^[\x21-\x7e]+$/;
 export function createKingClient({ baseUrl, token, fetch: f = fetch }) {
     const base = new URL(baseUrl).origin + KING_BASE;
     if (!token)
         throw new Error('createKingClient: no token');
+    // Fixed text: the token must never reach a message (fetch would quote it, whole, in its header error).
+    if (!KING_TOKEN_CHARS.test(token))
+        throw new Error('createKingClient: the token is not one line of printable ASCII');
     const auth = { authorization: `Bearer ${token}` };
     async function call(path, init = {}) {
         const res = await f(base + path, {

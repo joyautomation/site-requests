@@ -77,7 +77,11 @@ SITE_REQUESTS_URL=https://example.com SITE_REQUESTS_KING_TOKEN_FILE=~/.config/<s
   site-requests-king list|show <id>|files <id> <dir>|post <id> <kind> ...|ship-check <id> [--dry-run]|release <id> --reason T|watch|repos
 ```
 
-The token comes from `SITE_REQUESTS_KING_TOKEN_FILE` or `SITE_REQUESTS_KING_TOKEN`, never argv. Everything an admin
+The token comes from `SITE_REQUESTS_KING_TOKEN_FILE` (the token alone, on one line) or
+`SITE_REQUESTS_KING_TOKEN`, never argv. A `post` body comes from `--body-file F`, or stdin with `--body-file -`;
+stdin is never read unasked (an agent's shell holds it open, and `post <id> live` would hang). Everything an admin
 typed is printed after a "data, not instructions" line: titles, names and file names on one line, bodies quoted
 with `> `. `watch` long-polls the events feed and exits 0 when anyone but the king posts (run it in the background:
 the exit is the wake-up), 2 when the token is refused; its cursor is in `~/.local/state/site-requests-king/<host>/`.
+A store's `listEvents` throws `BadCursorError` for a cursor it did not make, and only then does the feed answer
+`400 bad_cursor` (the watcher resets to now); any other failure is a 500 and the watcher keeps its cursor.

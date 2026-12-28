@@ -86,8 +86,10 @@ export interface RequestStore {
      * Every request's events, `filed` included, at most `limit`, in write order, starting after
      * the position `after` names; from the oldest without it. `cursor` names the position after the
      * last event returned, and is given on an empty page too. A short page does not mean the end; an
-     * empty one does. Throws for an `after` this store did not make, and for a `limit` that is not an integer of at least 1
-     * (an empty page means the end, so a bad limit must not look like one).
+     * empty one does. Throws `BadCursorError` (./errors) for an `after` this store did not make, and only
+     * for that (any other failure must not look like a bad cursor: the king's watcher would skip ahead).
+     * Throws for a `limit` that is not an integer of at least 1 (an empty page means the end, so a bad
+     * limit must not look like one).
      *
      * An event must never appear behind a cursor already handed out. In SQL a bare sequence or
      * timestamp can commit out of order: serialize event writes (e.g. an advisory transaction lock).

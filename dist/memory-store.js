@@ -1,3 +1,5 @@
+/** A RequestStore in memory: for tests and local development. */
+import { BadCursorError } from './errors.js';
 const CLOSED = ['reverted', 'dropped', 'declined'];
 export function memoryStore(now = () => new Date().toISOString()) {
     const requests = new Map();
@@ -74,7 +76,7 @@ export function memoryStore(now = () => new Date().toISOString()) {
                 throw new Error('limit must be an integer of at least 1');
             const from = after === undefined ? 0 : /^(0|[1-9]\d*)$/.test(after) ? Number(after) : NaN;
             if (!(from <= log.length))
-                throw new Error('unknown cursor');
+                throw new BadCursorError();
             const page = log.slice(from, from + limit);
             return { events: structuredClone(page), cursor: String(from + page.length) };
         },

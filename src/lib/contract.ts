@@ -4,6 +4,7 @@
  * `authors` must be ids the store accepts (a SQL store has foreign keys).
  */
 import { describe, expect, it } from 'vitest';
+import { isBadCursor } from './errors.js';
 import { MAX_TEXT } from './shared.js';
 import type { AuthorRef, RequestStore } from './store.js';
 
@@ -161,11 +162,16 @@ export function runStoreContract(
 			expect((await s.listEvents({ limit: 10 })).events).toEqual([]);
 		});
 
-		it('refuses a cursor it did not make', async () => {
+		it('refuses a cursor it did not make with BadCursorError, and only that', async () => {
 			const s = await makeStore();
 			await make(s);
-			for (const after of ['nope', "' or 1=1 --", '', '-1'])
-				await expect(s.listEvents({ after, limit: 10 })).rejects.toThrow();
+			for (const after of ['nope', "' or 1=1 --", '', '-1']) {
+				const e = await s.listEvents({ after, limit: 10 }).then(() => null, (e: unknown) => e);
+				expect(isBadCursor(e), `after ${JSON.stringify(after)}`).toBe(true);
+			}
+			const e = await s.listEvents({ limit: 0 }).then(() => null, (e: unknown) => e);
+			expect(e).toBeTruthy();
+			expect(isBadCursor(e)).toBe(false);
 		});
 
 		it('refuses a limit that would look like the end', async () => {
