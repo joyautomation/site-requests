@@ -38,7 +38,12 @@ export type FlowConfig = OriginConfig & {
 /** A bad host fails at start-up. */
 export function checkFlowConfig(config: FlowConfig): void {
 	checkOrigins(config);
-	for (const host of Object.values(config.storefrontPreviewHosts ?? {})) previewPattern(host);
+	for (const host of Object.values(config.storefrontPreviewHosts ?? {})) {
+		previewPattern(host);
+		// A storefront's previews under the site's host are previewBrands; this would let its links point at the site's.
+		if (host === config.previewHost)
+			throw new Error(`storefrontPreviewHosts must not be the site's previewHost ("${host}"); list the brand in previewBrands`);
+	}
 }
 
 export type Deps = { store: RequestStore; auth: Pick<RequestAuth, 'reject' | 'kingId' | 'approvers'>; config: FlowConfig };

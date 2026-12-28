@@ -11,12 +11,15 @@ export function previewPattern(previewHost) {
         throw new Error(`previewHost must be a plain lowercase host name, got "${previewHost}"`);
     return new RegExp(`^https://pr-([1-9]\\d{0,5})\\.${previewHost.replaceAll('.', '\\.')}$`);
 }
-const BRAND = /^[a-z][a-z0-9]{0,15}$/;
+/** Stricter than a storefront token's brand (handlers.ts TOKEN_BRAND): no `-`, so a preview host parses one way. */
+const PREVIEW_BRAND = /^[a-z][a-z0-9]{0,15}$/;
 /** `https://pr-N-<brand>.<previewHost>` for the listed brands only, or null when none are listed.
  *  A brand has no `-` or `.`, so `pr-5-tww` reads one way only. A bad brand or host throws. */
 export function brandPreviewPattern(previewHost, brands = []) {
+    if (!Array.isArray(brands))
+        throw new Error('previewBrands must be an array of brand names');
     for (const b of brands)
-        if (typeof b !== 'string' || !BRAND.test(b))
+        if (typeof b !== 'string' || !PREVIEW_BRAND.test(b))
             throw new Error(`previewBrands must be like "tww" ([a-z][a-z0-9]{0,15}), got "${b}"`);
     previewPattern(previewHost);
     if (brands.length === 0)
@@ -32,7 +35,8 @@ export function checkOrigins({ mainOrigin, previewHost, previewBrands }) {
     if (previewHost)
         brandPreviewPattern(previewHost, previewBrands);
 }
-/** The PR and brand (null: the site itself) when `origin` is one of the preview origins, else null. */
+/** The PR and brand (null: the site itself) when `origin` is one of the preview origins, else null.
+ *  A storefront's page must check that `brand` is its own: the site's `pr-N` host gives brand null. */
 export function previewOf(origin, { previewHost, previewBrands }) {
     if (!previewHost)
         return null;
@@ -74,7 +78,7 @@ export function previewPrOf(origin, previewHost) {
  * repository's, so PR 13 of a storefront is not this site's PR 13, nor another storefront's.
  */
 export const canSee = (scope, request) => scope.kind === 'main' ||
-    (scope.kind === 'preview' && (request.brand ?? null) === scope.brand && request.pr_number === scope.pr) ||
+    (scope.kind === 'preview' && request.brand === scope.brand && request.pr_number === scope.pr) ||
     (scope.kind === 'storefront' && request.brand === scope.brand);
 /** Filing happens on the site itself, or on a storefront for its own brand. Send to
  *  production happens on the site itself only. */

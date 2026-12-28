@@ -45,7 +45,8 @@ export declare function previewPattern(previewHost: string): RegExp;
 export declare function brandPreviewPattern(previewHost: string, brands?: readonly string[]): RegExp | null;
 /** A bad config fails at start-up, not as a refusal or a 500 on a later call. */
 export declare function checkOrigins({ mainOrigin, previewHost, previewBrands }: OriginConfig): void;
-/** The PR and brand (null: the site itself) when `origin` is one of the preview origins, else null. */
+/** The PR and brand (null: the site itself) when `origin` is one of the preview origins, else null.
+ *  A storefront's page must check that `brand` is its own: the site's `pr-N` host gives brand null. */
 export declare function previewOf(origin: string, { previewHost, previewBrands }: Pick<OriginConfig, 'previewHost' | 'previewBrands'>): {
     pr: number;
     brand: string | null;

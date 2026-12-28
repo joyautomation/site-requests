@@ -39,7 +39,8 @@ serve its PR N at `https://pr-N-<brand>.<previewHost>` (brands are `[a-z][a-z0-9
 origin is same-site with the site, so the preview bar works there as on the site's own previews (the hook answers its
 CORS on the package API only), and its scope is `{ kind: 'preview', pr: N, brand }`: it sees only that brand's request
 for that brand's PR N, never the site's PR N nor another brand's; no filing, no approve. The storefront's page finds
-its PR with `previewOf(origin, { previewHost, previewBrands })`, and a request of that brand may link there
+its PR with `previewOf(origin, { previewHost, previewBrands })` and must check that the `brand` it returns is its
+own (the site's `pr-N` host gives brand null), and a request of that brand may link there
 (`safePreviewUrl`). A preview host of the storefront's own domain (`storefrontPreviewHosts`) gets links only, no scope:
 a call from it is `other`. Never give a storefront's preview deployment the storefront's token: it runs the PR's own
 code, and through the token it would act on every request of the brand.

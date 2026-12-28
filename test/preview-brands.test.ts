@@ -79,6 +79,16 @@ describe('the config is checked at start-up', () => {
 			expect(() => checkOrigins({ ...config, previewBrands: [b] }), b).toThrow();
 		expect(() => brandPreviewPattern('preview.example.com', ['tww|x'])).toThrow();
 	});
+	it('refuses a previewBrands that is not an array, with a plain message', () => {
+		for (const v of ['tww', null, { tww: true }])
+			expect(() => checkOrigins({ ...config, previewBrands: v as never })).toThrow(/previewBrands must be an array/);
+	});
+	it("refuses a storefront preview host that is the site's own previewHost", async () => {
+		const h = await harness();
+		const auth = { ...h.deps.auth, admin: async () => ADMIN };
+		const cfg = { ...config, siteName: 'example.com', storefrontPreviewHosts: { tww: 'preview.example.com' } };
+		expect(() => createRequestApi({ store: h.deps.store, auth, config: cfg, isPreview: false })).toThrow(/previewBrands/);
+	});
 	it('refuses previewBrands without a previewHost', () => {
 		expect(() => checkOrigins({ mainOrigin: SITE, previewBrands: ['tww'] })).toThrow();
 	});
@@ -108,18 +118,22 @@ describe('canSee for a brand preview', () => {
 		expect(canSee(site5, { pr_number: 5, brand: 'tww' })).toBe(false);
 		expect(canSee(site5, { pr_number: 5, brand: null })).toBe(true);
 	});
+	it('fails closed on a row that lost its brand (a store bug): it is nobody\'s preview', () => {
+		expect(canSee(site5, { pr_number: 5 } as never)).toBe(false);
+		expect(canSee(tww5, { pr_number: 5 } as never)).toBe(false);
+	});
 });
 
 /** The site's request on PR 5, a tww request on PR 5 and a tww request on PR 6, each with a file. */
 async function world() {
 	const h = await harness({ pr: 5 });
 	h.deps.config = { ...h.deps.config, previewBrands: ['tww'] };
-	const mk = async (prNumber: number) => {
+	const mk = async (prNumber: number, brand = 'tww') => {
 		const { id } = await h.real.createRequest(
-			{ title: `tww ${prNumber}`, body: 'b', where: null, ui: false, brand: 'tww' },
+			{ title: `${brand} ${prNumber}`, body: 'b', where: null, ui: false, brand },
 			{ body: 'b', author: ADMIN, files: [] }
 		);
-		await h.real.setPreview(id, { pr_number: prNumber, preview_url: `https://pr-${prNumber}-tww.preview.example.com` });
+		await h.real.setPreview(id, { pr_number: prNumber, preview_url: `https://pr-${prNumber}-${brand}.preview.example.com` });
 		const fileId = await h.real.putFile({ name: 'a.png', type: 'image/png', bytes: BYTES });
 		await h.real.appendEvent(id, { kind: 'comment', body: 'see', author: ADMIN, files: [fileId] });
 		await h.real.appendEvent(id, { kind: 'preview', body: previewBody(SHA, ''), author: KING, files: [] });
@@ -128,26 +142,27 @@ async function world() {
 	};
 	const t5 = await mk(5);
 	const t6 = await mk(6);
+	const other5 = await mk(5, 'abc');
 	const siteFile = await h.real.putFile({ name: 'b.png', type: 'image/png', bytes: BYTES });
 	await h.real.appendEvent(h.id, { kind: 'comment', body: 'see', author: ADMIN, files: [siteFile] });
 	h.calls.length = 0;
-	return { h, t5, t6, siteFile };
+	return { h, t5, t6, other5, siteFile };
 }
 
 describe("a brand preview reaches only its brand's request for its PR", () => {
 	it('lists, counts, gets, posts and fetches files for tww PR 5 only', async () => {
-		const { h, t5, t6, siteFile } = await world();
+		const { h, t5, t6, other5, siteFile } = await world();
 		const s = pr(5, 'tww');
 		expect((await flows.listRequests(h.deps, s, ADMIN)).map((r) => r.id)).toEqual([t5.id]);
 		expect((await flows.listRequests(h.deps, s, ADMIN, { pr: 6 })).map((r) => r.id)).toEqual([t5.id]);
 		expect(await flows.waitingCount(h.deps, s, ADMIN)).toBe(1);
 		expect((await flows.getRequest(h.deps, s, ADMIN, t5.id)).request.id).toBe(t5.id);
-		for (const id of [t6.id, h.id]) {
+		for (const id of [t6.id, other5.id, h.id]) {
 			expect(await code(flows.getRequest(h.deps, s, ADMIN, id))).toBe(404);
 			expect(await code(flows.addAdminEvent(h.deps, s, ADMIN, id, { kind: 'comment', text: 'x', files: [] }))).toBe(404);
 		}
 		expect(await flows.fetchFile(h.deps, s, ADMIN, t5.fileId)).not.toBeNull();
-		for (const f of [t6.fileId, siteFile]) expect(await flows.fetchFile(h.deps, s, ADMIN, f)).toBeNull();
+		for (const f of [t6.fileId, other5.fileId, siteFile]) expect(await flows.fetchFile(h.deps, s, ADMIN, f)).toBeNull();
 		expect(h.writes()).toEqual([]);
 		expect(await code(flows.addAdminEvent(h.deps, s, ADMIN, t5.id, { kind: 'comment', text: 'ok', files: [] }))).toBe(200);
 	});
@@ -185,14 +200,36 @@ describe("a brand preview reaches only its brand's request for its PR", () => {
 });
 
 describe('through the request API, by Origin', () => {
-	it("a tww preview's list is its own request only", async () => {
-		const { h, t5 } = await world();
-		const api = createRequestApi({
+	const apiOf = (h: Awaited<ReturnType<typeof world>>['h'], brands = ['tww']) =>
+		createRequestApi({
 			store: h.deps.store,
 			auth: { ...h.deps.auth, admin: async () => ADMIN },
-			config: { ...h.deps.config, previewBrands: ['tww'] },
+			config: { ...h.deps.config, previewBrands: brands },
 			isPreview: false
 		});
+	it('gets, posts to and fetches files of its own request only', async () => {
+		const { h, t5, t6, other5, siteFile } = await world();
+		const api = apiOf(h, ['tww', 'abc']);
+		const ev = (id: string, init: RequestInit = {}, origin = TWW5) => ({
+			request: new Request(`${SITE}/admin/api/requests/${id}`, { ...init, headers: { ...init.headers, origin } }),
+			params: { id }
+		});
+		const post = (): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'comment', text: 'x' }) });
+		expect((await api.get(ev(t5.id))).status).toBe(200);
+		for (const id of [t6.id, other5.id, h.id]) {
+			expect([id, (await api.get(ev(id))).status]).toEqual([id, 404]);
+			expect([id, (await api.event(ev(id, post()))).status]).toEqual([id, 404]);
+		}
+		expect((await api.fileProxy(ev(t5.fileId))).status).toBe(200);
+		for (const f of [t6.fileId, other5.fileId, siteFile]) expect([f, (await api.fileProxy(ev(f))).status]).toEqual([f, 404]);
+		expect((await api.event(ev(t5.id, post()))).status).toBe(200);
+		// The other brand's PR 5 preview sees its own only.
+		expect((await api.get(ev(other5.id, {}, 'https://pr-5-abc.preview.example.com'))).status).toBe(200);
+		expect((await api.get(ev(t5.id, {}, 'https://pr-5-abc.preview.example.com'))).status).toBe(404);
+	});
+	it("a tww preview's list is its own request only", async () => {
+		const { h, t5 } = await world();
+		const api = apiOf(h);
 		const event = (origin: string, q = '') => ({ request: new Request(`${SITE}/admin/api/requests${q}`, { headers: { origin } }), params: {} });
 		const ids = async (origin: string, q = '') => ((await (await api.list(event(origin, q))).json()).requests as { id: string }[]).map((r) => r.id);
 		expect(await ids(TWW5)).toEqual([t5.id]);
@@ -222,6 +259,12 @@ describe('CORS for a brand preview', () => {
 			resolve: () => new Response('route')
 		});
 		expect([r.status, r.headers.get('access-control-allow-origin'), r.headers.get('access-control-allow-credentials')]).toEqual([204, TWW5, 'true']);
+		const zzz = 'https://pr-5-zzz.preview.example.com';
+		const no = await hook({
+			event: { url: new URL(`${SITE}/admin/api/session`), request: new Request(`${SITE}/admin/api/session`, { method: 'OPTIONS', headers: { origin: zzz } }), route: { id: '/admin/api/session' } },
+			resolve: () => new Response('route')
+		});
+		expect(no.headers.get('access-control-allow-origin')).toBeNull();
 	});
 });
 

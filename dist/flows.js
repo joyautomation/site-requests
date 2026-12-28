@@ -11,8 +11,12 @@ import { ADMIN_KINDS, PREVIEW_KINDS, afterAdmin, cleanWhere, deriveTitle, latest
 /** A bad host fails at start-up. */
 export function checkFlowConfig(config) {
     checkOrigins(config);
-    for (const host of Object.values(config.storefrontPreviewHosts ?? {}))
+    for (const host of Object.values(config.storefrontPreviewHosts ?? {})) {
         previewPattern(host);
+        // A storefront's previews under the site's host are previewBrands; this would let its links point at the site's.
+        if (host === config.previewHost)
+            throw new Error(`storefrontPreviewHosts must not be the site's previewHost ("${host}"); list the brand in previewBrands`);
+    }
 }
 const LIST_LIMIT = 200;
 function open(scope) {
