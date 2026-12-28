@@ -18,7 +18,8 @@ export type Deps = {
     config: FlowConfig;
 };
 /** Only a link to the site, a listed origin or the request's own preview host reaches the page:
- *  the site's for its own requests (brand null), the brand's for a storefront's. */
+ *  the site's for its own requests (brand null); for a storefront's, `pr-N-<brand>.<previewHost>`
+ *  when the brand is in `previewBrands`, or its own `storefrontPreviewHosts` host. */
 export declare function safePreviewUrl(url: string | null | undefined, config: FlowConfig, brand?: string | null): string | null;
 export declare function listRequests(deps: Deps, scope: Scope, user: AuthedUser, query?: {
     open?: boolean;

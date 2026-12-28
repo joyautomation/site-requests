@@ -9,7 +9,7 @@ import type { AuthedUser, RequestStore } from '../src/lib/store.js';
 export const ADMIN: AuthedUser = { id: 'admin-id', email: 'james@x.com', name: 'James', role: 'admin' };
 export const KING: AuthedUser = { id: 'king-id', email: 'king@x.com', name: 'King', role: 'king' };
 export const MAIN: Scope = { kind: 'main' };
-export const pr = (n: number): Scope => ({ kind: 'preview', pr: n });
+export const pr = (n: number, brand: string | null = null): Scope => ({ kind: 'preview', pr: n, brand });
 export const SHA = 'a'.repeat(40);
 export const PNG = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])], 'shot.png');
 

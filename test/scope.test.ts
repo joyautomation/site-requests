@@ -22,8 +22,8 @@ describe('scopeOf', () => {
 		for (const site of ['same-site', 'cross-site']) expect(scopeOf(req('GET', null, site), config)).toEqual({ kind: 'other' });
 	});
 	it('scopes a preview origin to its own PR', () => {
-		expect(post('https://pr-57.preview.example.com')).toEqual({ kind: 'preview', pr: 57 });
-		expect(post('https://pr-1.preview.example.com')).toEqual({ kind: 'preview', pr: 1 });
+		expect(post('https://pr-57.preview.example.com')).toEqual({ kind: 'preview', pr: 57, brand: null });
+		expect(post('https://pr-1.preview.example.com')).toEqual({ kind: 'preview', pr: 1, brand: null });
 	});
 	it('gives look-alikes, other hosts and dev origins nothing', () => {
 		for (const o of [
@@ -63,7 +63,7 @@ describe('scopeOf', () => {
 
 describe('what a scope may do', () => {
 	const main = { kind: 'main' } as const;
-	const pr57 = { kind: 'preview', pr: 57 } as const;
+	const pr57 = { kind: 'preview', pr: 57, brand: null } as const;
 	const tww = { kind: 'storefront', brand: 'tww' } as const;
 	const other = { kind: 'other' } as const;
 	const site = (pr_number: number | null) => ({ pr_number, brand: null });

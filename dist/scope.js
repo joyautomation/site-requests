@@ -11,12 +11,36 @@ export function previewPattern(previewHost) {
         throw new Error(`previewHost must be a plain lowercase host name, got "${previewHost}"`);
     return new RegExp(`^https://pr-([1-9]\\d{0,5})\\.${previewHost.replaceAll('.', '\\.')}$`);
 }
+const BRAND = /^[a-z][a-z0-9]{0,15}$/;
+/** `https://pr-N-<brand>.<previewHost>` for the listed brands only, or null when none are listed.
+ *  A brand has no `-` or `.`, so `pr-5-tww` reads one way only. A bad brand or host throws. */
+export function brandPreviewPattern(previewHost, brands = []) {
+    for (const b of brands)
+        if (typeof b !== 'string' || !BRAND.test(b))
+            throw new Error(`previewBrands must be like "tww" ([a-z][a-z0-9]{0,15}), got "${b}"`);
+    previewPattern(previewHost);
+    if (brands.length === 0)
+        return null;
+    return new RegExp(`^https://pr-([1-9]\\d{0,5})-(${brands.join('|')})\\.${previewHost.replaceAll('.', '\\.')}$`);
+}
 /** A bad config fails at start-up, not as a refusal or a 500 on a later call. */
-export function checkOrigins({ mainOrigin, previewHost }) {
+export function checkOrigins({ mainOrigin, previewHost, previewBrands }) {
     if (!URL.canParse(mainOrigin) || new URL(mainOrigin).origin !== mainOrigin)
         throw new Error(`mainOrigin must be a bare origin such as https://example.com, got "${mainOrigin}"`);
+    if (previewBrands?.length && !previewHost)
+        throw new Error('previewBrands needs previewHost');
     if (previewHost)
-        previewPattern(previewHost);
+        brandPreviewPattern(previewHost, previewBrands);
+}
+/** The PR and brand (null: the site itself) when `origin` is one of the preview origins, else null. */
+export function previewOf(origin, { previewHost, previewBrands }) {
+    if (!previewHost)
+        return null;
+    const site = previewPattern(previewHost).exec(origin);
+    if (site)
+        return { pr: Number(site[1]), brand: null };
+    const m = brandPreviewPattern(previewHost, previewBrands)?.exec(origin);
+    return m ? { pr: Number(m[1]), brand: m[2] } : null;
 }
 /**
  * For the admin routes. The Origin header decides. Browsers leave it off a
@@ -35,21 +59,22 @@ export function scopeOf(request, config) {
     }
     if (origin === config.mainOrigin)
         return { kind: 'main' };
-    const m = config.previewHost ? previewPattern(config.previewHost).exec(origin) : null;
-    return m ? { kind: 'preview', pr: Number(m[1]) } : { kind: 'other' };
+    const p = previewOf(origin, config);
+    return p ? { kind: 'preview', ...p } : { kind: 'other' };
 }
-/** The PR number when `origin` is one of the preview origins, else null. For deciding where the preview bar shows. */
+/** The PR number when `origin` is one of the site's own preview origins, else null. For deciding
+ *  where the preview bar shows. A storefront's preview uses previewOf with its brand. */
 export function previewPrOf(origin, previewHost) {
     const m = previewPattern(previewHost).exec(origin);
     return m ? Number(m[1]) : null;
 }
 /**
- * May this caller read, or post to, this request? A preview sees only the site's own
- * requests (brand null): a storefront's PR numbers are another repository's, so PR 13
- * of a storefront is not this site's PR 13.
+ * May this caller read, or post to, this request? A preview sees only requests of its own
+ * brand (null: the site itself) and its own PR: a storefront's PR numbers are another
+ * repository's, so PR 13 of a storefront is not this site's PR 13, nor another storefront's.
  */
 export const canSee = (scope, request) => scope.kind === 'main' ||
-    (scope.kind === 'preview' && request.brand === null && request.pr_number === scope.pr) ||
+    (scope.kind === 'preview' && (request.brand ?? null) === scope.brand && request.pr_number === scope.pr) ||
     (scope.kind === 'storefront' && request.brand === scope.brand);
 /** Filing happens on the site itself, or on a storefront for its own brand. Send to
  *  production happens on the site itself only. */

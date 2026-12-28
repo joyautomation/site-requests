@@ -6,6 +6,6 @@ export { default as RequestDetail } from './RequestDetail.svelte';
 export { default as RequestDialog } from './RequestDialog.svelte';
 export { default as RequestList } from './RequestList.svelte';
 export { default as StatusBadge } from './StatusBadge.svelte';
-export { previewPrOf } from '../scope.js';
+export { previewOf, previewPrOf } from '../scope.js';
 /** Where the components' calls go: a storefront points them at its own proxy (e.g. `/__sr`). */
 export { setApiBase } from './api.js';
