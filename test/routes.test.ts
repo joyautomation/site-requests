@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formOf, MAX_JSON } from '../src/lib/form.js';
 import { createRequestApi } from '../src/lib/handlers.js';
 import { createHook } from '../src/lib/hook.js';
-import { MAX_REMOTE_TOTAL } from '../src/lib/shared.js';
+import { MAX_FILES, MAX_REMOTE_TOTAL } from '../src/lib/shared.js';
 import type { AuthedUser } from '../src/lib/store.js';
 import { ADMIN, code, harness, KING } from './harness.js';
 
@@ -218,6 +218,45 @@ describe('formOf (JSON, the preview bar)', () => {
 	it('refuses (413) more than 15 MB of files, even when the body would fit the old cap', async () => {
 		const files = [{ data: b64(MAX_REMOTE_TOTAL / 2) }, { data: b64(MAX_REMOTE_TOTAL / 2 + 1) }];
 		expect(await code(formOf(jsonPost({ kind: 'more', files }), 'x'))).toBe(413);
+	});
+	it('refuses (422) more than MAX_FILES entries before decoding any, empty ones included', async () => {
+		const seven = Array.from({ length: MAX_FILES + 1 }, () => ({ data: '' }));
+		expect(await code(formOf(jsonPost({ kind: 'more', files: seven }), 'x'))).toBe(422);
+		const six = Array.from({ length: MAX_FILES }, () => ({ name: 'a.png', data: b64(3) }));
+		expect((await formOf(jsonPost({ kind: 'more', files: six }), 'x')).getAll('file').length).toBe(MAX_FILES);
+	});
+	it('a million empty entries are refused fast and without the memory (review-jc-53 S1)', async () => {
+		const body = `{"kind":"more","files":[${Array(1_000_000).fill('{"data":""}').join(',')}]}`;
+		const before = process.memoryUsage().rss;
+		const t = Date.now();
+		const req = new Request(`${MAIN}/admin/api/requests/x/events`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body
+		});
+		expect(await code(formOf(req, 'x', 20 * 1048576))).toBe(422);
+		expect(Date.now() - t).toBeLessThan(2000);
+		expect(process.memoryUsage().rss - before).toBeLessThan(300 * 1048576);
+	});
+	it('refuses (422) a multipart body with more parts than files and fields, before parsing', async () => {
+		const multipart = async (f: FormData) => {
+			const r = new Request(`${MAIN}/admin/api/requests`, { method: 'POST', body: f });
+			const type = r.headers.get('content-type')!;
+			return new Request(`${MAIN}/admin/api/requests`, { method: 'POST', headers: { 'content-type': type }, body: await r.arrayBuffer() });
+		};
+		const many = new FormData();
+		many.set('text', 'x');
+		for (let i = 0; i < MAX_FILES + 7; i++) many.append('file', new File([], `${i}.png`));
+		expect(await code(formOf(await multipart(many), 'x'))).toBe(422);
+		const ok = new FormData();
+		ok.set('text', 'x');
+		ok.set('title', 't');
+		for (let i = 0; i < MAX_FILES; i++) ok.append('file', new File([new Uint8Array([1])], `${i}.png`));
+		expect((await formOf(await multipart(ok), 'x')).getAll('file').length).toBe(MAX_FILES);
+	});
+	it('refuses (400) a multipart body with no boundary', async () => {
+		const req = new Request(`${MAIN}/admin/api/requests`, { method: 'POST', headers: { 'content-type': 'multipart/form-data' }, body: 'x' });
+		expect(await code(formOf(req, 'x'))).toBe(400);
 	});
 	it('refuses (413) a declared length over the JSON cap before reading', async () => {
 		expect(MAX_JSON).toBeLessThan(21 * 1048576);
