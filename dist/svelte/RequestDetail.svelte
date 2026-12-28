@@ -10,6 +10,7 @@
 		MAX_TEXT,
 		actionsFor,
 		commitOf,
+		commitMatches,
 		latestKingPreview,
 		type AdminKind,
 		type RequestDetail as Detail,
@@ -71,7 +72,7 @@
 	const latestEvent = $derived(events.find((e) => e.id === latestKingPreview(events)));
 	const latestCommit = $derived(commitOf(latestEvent?.body));
 	const stale = $derived(
-		!!commit && !!latestCommit && !(latestCommit.startsWith(commit) || commit.startsWith(latestCommit))
+		!!commit && !!latestCommit && !commitMatches(commit, latestCommit)
 	);
 	/** The confirm line for Send to production names the preview it will send. */
 	const confirmText = (kind: AdminKind) =>

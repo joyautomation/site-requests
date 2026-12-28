@@ -23,6 +23,8 @@ export const STATUSES = [
 	'question',
 	'preview',
 	'shipping',
+	/** The king's ship-check has claimed it and is merging: only comments until the king says live or releases it. */
+	'merging',
 	'live',
 	'reverting',
 	'reverted',
@@ -39,6 +41,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 	question: 'Question for you',
 	preview: 'Ready to review',
 	shipping: 'Going to production',
+	merging: 'Going to production',
 	live: 'Live',
 	reverting: 'Reverting',
 	reverted: 'Reverted',
@@ -80,6 +83,74 @@ export function afterAdmin(kind: AdminKind, status: Status): { status: Status; w
 		case 'reopen':
 			return CLOSED.includes(status) ? king('new') : null;
 	}
+}
+
+export type KingKind = (typeof KING_KINDS)[number];
+
+/** Who a request waits on in each status, once the king has moved it there. */
+export const WAITING: Record<Status, WaitingOn> = {
+	new: 'king',
+	working: 'king',
+	question: 'admin',
+	preview: 'admin',
+	shipping: 'king',
+	merging: 'king',
+	live: 'none',
+	reverting: 'king',
+	reverted: 'none',
+	dropped: 'none',
+	declined: 'none'
+};
+
+/** The status each king kind moves to by itself; `status` and `reply` keep it unless told. */
+export const KING_IMPLIED: Partial<Record<KingKind, Status>> = {
+	question: 'question',
+	preview: 'preview',
+	live: 'live',
+	declined: 'declined'
+};
+
+const KING_FROM: Record<'question' | 'preview' | 'live' | 'declined', Status[]> = {
+	question: ['new', 'working', 'question', 'preview'],
+	// From shipping too: a new preview voids the approve, and the admin must look again.
+	preview: ['new', 'working', 'question', 'preview', 'shipping'],
+	// Only after the ship route claimed the request (S4).
+	live: ['merging'],
+	declined: ['new', 'working', 'question', 'preview', 'shipping']
+};
+/** Where `status` or `reply` may move a request with an explicit status. Everything else has its own kind,
+ *  `shipping` is the admin's (approve) and `merging` the ship route's. */
+const KING_SET: Partial<Record<Status, Status[]>> = {
+	// merging: the merge failed after the claim (CI red, conflict, head moved).
+	working: ['new', 'question', 'preview', 'shipping', 'merging'],
+	reverted: ['reverting'],
+	// The king did not revert after all.
+	live: ['reverting']
+};
+
+/**
+ * The state after a king event, or null when it is not allowed now. `to` is the
+ * status the king asked for (`--status`); a kind that implies one must not ask for another.
+ * Every king event sets `waiting_on` from the status it leaves the request in.
+ */
+export function afterKing(kind: KingKind, from: Status, to?: Status): { status: Status; waiting_on: WaitingOn } | null {
+	if (to !== undefined && !(STATUSES as readonly string[]).includes(to)) return null;
+	const at = (s: Status) => ({ status: s, waiting_on: WAITING[s] });
+	switch (kind) {
+		case 'question':
+		case 'preview':
+		case 'live':
+		case 'declined': {
+			const implied = KING_IMPLIED[kind]!;
+			if (to !== undefined && to !== implied) return null;
+			return KING_FROM[kind].includes(from) ? at(implied) : null;
+		}
+		case 'status':
+		case 'reply':
+			if (to === undefined || to === from) return at(from);
+			return KING_SET[to]?.includes(from) ? at(to) : null;
+	}
+	return null;
 }
 
 /** The admin actions to offer as buttons for a status (comment is the reply box, always there while open). */
@@ -217,4 +288,14 @@ export const COMMIT_LINE = /^Commit ([0-9a-f]{40})$/;
 export function commitOf(body: string | null | undefined): string | null {
 	const first = (body ?? '').split('\n')[0].replace(/\r$/, '');
 	return COMMIT_LINE.exec(first)?.[1] ?? null;
+}
+
+/** A commit the preview bar names (`?commit=`): 7 to 40 hex characters. A shorter one could match nearly anything. */
+export const SEEN_COMMIT = /^[0-9a-f]{7,40}$/;
+
+/** Whether the commit the admin looked at (`seen`, possibly abbreviated) is the latest preview's full `latest`.
+ *  Anything that is not 7 to 40 hex characters matches nothing. */
+export function commitMatches(seen: string, latest: string): boolean {
+	const s = seen.trim().toLowerCase();
+	return SEEN_COMMIT.test(s) && latest.toLowerCase().startsWith(s);
 }
