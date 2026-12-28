@@ -1,6 +1,6 @@
 {
   "name": "@joyautomation/site-requests",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Site requests: admins file changes from any page, the project's agent builds them, the admin approves a preview.",
   "type": "module",
   "license": "UNLICENSED",

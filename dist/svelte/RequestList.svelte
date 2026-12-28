@@ -47,7 +47,7 @@
 					{#each g.list as r (r.id)}
 						<li>
 							<a href="/admin/requests/{r.id}" class="item" class:mine={r.waiting_on === 'admin'}>
-								<span class="t">{#if r.brand}<span class="store">{brandName(r.brand)}</span> {/if}{r.title}</span>
+								<span class="t">{#if r.brand}<span class="store">{brandName(r.brand)}</span>{/if}{r.title}</span>
 								<span class="m">
 									<StatusBadge status={r.status} waiting={r.waiting_on} />
 									<span class="muted">{r.author ?? ''} · {when(r.date_updated ?? r.date_created)}</span>
@@ -64,6 +64,10 @@
 <style>
 	.store {
 		font-weight: 600;
+	}
+	/* The space after the colon is a margin: the compiler drops a space before {/if}. */
+	.store {
+		margin-inline-end: 0.3em;
 	}
 	.store::after {
 		content: ':';
