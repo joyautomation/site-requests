@@ -9,4 +9,5 @@ export * from './memory-store.js';
 export { safePreviewUrl } from './flows.js';
 export { createRequestApi, createStorefrontApi } from './handlers.js';
 export { createHook } from './hook.js';
-export { isAdminPath, isPackageApi } from './paths.js';
+export { isAdminPath, isPackageApi, isKingApi, KING_BASE } from './paths.js';
+export { createKingApi, kingTokenOk, repoOf, checkRepos, MIN_KING_TOKEN, MAX_WAIT_S } from './king.js';

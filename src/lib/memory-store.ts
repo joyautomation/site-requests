@@ -1,4 +1,5 @@
 /** A RequestStore in memory: for tests and local development. */
+import { BadCursorError } from './errors.js';
 import type { FeedEvent, ListQuery, NewEvent, RequestStore, StoredEvent, StoredRequest } from './store.js';
 
 const CLOSED = ['reverted', 'dropped', 'declined'];
@@ -75,7 +76,7 @@ export function memoryStore(now: () => string = () => new Date().toISOString()):
 		async listEvents({ after, limit }) {
 			if (!Number.isInteger(limit) || limit < 1) throw new Error('limit must be an integer of at least 1');
 			const from = after === undefined ? 0 : /^(0|[1-9]\d*)$/.test(after) ? Number(after) : NaN;
-			if (!(from <= log.length)) throw new Error('unknown cursor');
+			if (!(from <= log.length)) throw new BadCursorError();
 			const page = log.slice(from, from + limit);
 			return { events: structuredClone(page), cursor: String(from + page.length) };
 		},

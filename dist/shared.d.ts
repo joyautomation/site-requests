@@ -14,7 +14,7 @@ export declare const MAX_REMOTE_TOTAL: number;
 export declare const remoteTotalNote: (site: string) => string;
 /** For the file picker. The server still sniffs every file. */
 export declare const ATTACH_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,application/pdf";
-export declare const STATUSES: readonly ["new", "working", "question", "preview", "shipping", "live", "reverting", "reverted", "dropped", "declined"];
+export declare const STATUSES: readonly ["new", "working", "question", "preview", "shipping", "merging", "live", "reverting", "reverted", "dropped", "declined"];
 export type Status = (typeof STATUSES)[number];
 export type WaitingOn = 'admin' | 'king' | 'none';
 /** Words an admin sees for each status. */
@@ -31,6 +31,20 @@ export type EventKind = 'filed' | AdminKind | (typeof KING_KINDS)[number];
  *  Every admin event hands the request to the king; the king hands it back
  *  (question, preview) or closes it. */
 export declare function afterAdmin(kind: AdminKind, status: Status): {
+    status: Status;
+    waiting_on: WaitingOn;
+} | null;
+export type KingKind = (typeof KING_KINDS)[number];
+/** Who a request waits on in each status, once the king has moved it there. */
+export declare const WAITING: Record<Status, WaitingOn>;
+/** The status each king kind moves to by itself; `status` and `reply` keep it unless told. */
+export declare const KING_IMPLIED: Partial<Record<KingKind, Status>>;
+/**
+ * The state after a king event, or null when it is not allowed now. `to` is the
+ * status the king asked for (`--status`); a kind that implies one must not ask for another.
+ * Every king event sets `waiting_on` from the status it leaves the request in.
+ */
+export declare function afterKing(kind: KingKind, from: Status, to?: Status): {
     status: Status;
     waiting_on: WaitingOn;
 } | null;
@@ -120,3 +134,8 @@ export type Session = {
 export declare const COMMIT_LINE: RegExp;
 /** The commit a preview event's body names, or null. Only its first line counts. */
 export declare function commitOf(body: string | null | undefined): string | null;
+/** A commit the preview bar names (`?commit=`): 7 to 40 hex characters. A shorter one could match nearly anything. */
+export declare const SEEN_COMMIT: RegExp;
+/** Whether the commit the admin looked at (`seen`, possibly abbreviated) is the latest preview's full `latest`.
+ *  Anything that is not 7 to 40 hex characters matches nothing. */
+export declare function commitMatches(seen: string, latest: string): boolean;

@@ -1,6 +1,6 @@
 {
   "name": "@joyautomation/site-requests",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Site requests: admins file changes from any page, the project's agent builds them, the admin approves a preview.",
   "type": "module",
   "license": "UNLICENSED",
@@ -24,6 +24,14 @@
     "./contract": {
       "types": "./dist/contract.d.ts",
       "default": "./dist/contract.js"
+    },
+    "./king-client": {
+      "types": "./dist/king-client.d.ts",
+      "default": "./dist/king-client.js"
+    },
+    "./king-cli": {
+      "types": "./dist/king-cli.d.ts",
+      "default": "./dist/king-cli.js"
     },
     "./package.json": "./package.json"
   },
@@ -63,5 +71,8 @@
   "sideEffects": [
     "**/*.css",
     "./dist/svelte/**"
-  ]
+  ],
+  "bin": {
+    "site-requests-king": "./dist/bin/site-requests-king.js"
+  }
 }

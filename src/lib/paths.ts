@@ -34,3 +34,12 @@ export const isPackageApi = (pathname: string): boolean => {
 	const p = routePath(pathname);
 	return isRequestsApi(pathname) || p === '/admin/api/session' || p.startsWith('/admin/api/files/');
 };
+
+/** Where the king's token routes live (createKingApi). Machine routes: no session, no Origin scope. */
+export const KING_BASE = '/api/site-requests/king';
+
+/** The king's routes, and no other: the only place the king token is accepted. */
+export const isKingApi = (pathname: string): boolean => {
+	const p = routePath(pathname);
+	return p === KING_BASE || p.startsWith(`${KING_BASE}/`);
+};
