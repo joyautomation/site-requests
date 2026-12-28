@@ -8,10 +8,16 @@ export type Scope =
 {
     kind: 'main';
 }
-/** https://pr-N.<previewHost>: only PR N's request; no approve, no filing. */
+/** https://pr-N.<previewHost>: only PR N's request of the site itself; no approve, no filing. */
  | {
     kind: 'preview';
     pr: number;
+}
+/** A storefront's server, by its own token (createStorefrontApi): only that brand's
+ *  requests; it files them for that brand; no approve, revert or reopen. */
+ | {
+    kind: 'storefront';
+    brand: string;
 }
 /** Anything else: nothing. */
  | {
@@ -40,10 +46,16 @@ export declare function checkOrigins({ mainOrigin, previewHost }: OriginConfig):
 export declare function scopeOf(request: Request, config: OriginConfig): Scope;
 /** The PR number when `origin` is one of the preview origins, else null. For deciding where the preview bar shows. */
 export declare function previewPrOf(origin: string, previewHost: string): number | null;
-/** May this origin read, or post to, this request? */
+/**
+ * May this caller read, or post to, this request? A preview sees only the site's own
+ * requests (brand null): a storefront's PR numbers are another repository's, so PR 13
+ * of a storefront is not this site's PR 13.
+ */
 export declare const canSee: (scope: Scope, request: {
     pr_number: number | null;
+    brand: string | null;
 }) => boolean;
-/** Filing a request and Send to production happen on the site itself only. */
+/** Filing happens on the site itself, or on a storefront for its own brand. Send to
+ *  production happens on the site itself only. */
 export declare const canFile: (scope: Scope) => boolean;
 export declare const canApprove: (scope: Scope) => boolean;
