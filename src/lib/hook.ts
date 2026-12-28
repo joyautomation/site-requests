@@ -6,7 +6,7 @@
  * first in the site's `sequence`.
  */
 import { isAdminPath, isPackageApi, isRequestsApi, routeIdPath, routePath } from './paths.js';
-import { checkOrigins, previewPattern, type OriginConfig } from './scope.js';
+import { checkOrigins, previewOf, type OriginConfig } from './scope.js';
 
 export const MAX_OTHER_BODY = 1024 * 1024;
 export const PREVIEW_ROBOTS_TAG = 'noindex, nofollow';
@@ -35,7 +35,7 @@ export function addNoFrame(headers: Headers): void {
 export function corsOrigin(pathname: string, headers: Headers, config: OriginConfig): string | null {
 	const origin = headers.get('origin');
 	if (!origin || origin === config.mainOrigin || !config.previewHost || !isPackageApi(pathname)) return null;
-	return previewPattern(config.previewHost).test(origin) ? origin : null;
+	return previewOf(origin, config) ? origin : null;
 }
 
 export const corsHeaders = (origin: string): Record<string, string> => ({

@@ -6,12 +6,17 @@
 import { commitOf, mayApprove } from './agent.js';
 import { RequestError } from './errors.js';
 import { checkFiles, fileHeaders } from './files.js';
-import { canApprove, canFile, canSee, previewPattern } from './scope.js';
+import { canApprove, canFile, canSee, checkOrigins, previewOf, previewPattern } from './scope.js';
 import { ADMIN_KINDS, PREVIEW_KINDS, afterAdmin, cleanWhere, deriveTitle, latestKingPreview, MAX_TEXT, MAX_TITLE, oneLine } from './shared.js';
 /** A bad host fails at start-up. */
 export function checkFlowConfig(config) {
-    for (const host of Object.values(config.storefrontPreviewHosts ?? {}))
+    checkOrigins(config);
+    for (const host of Object.values(config.storefrontPreviewHosts ?? {})) {
         previewPattern(host);
+        // A storefront's previews under the site's host are previewBrands; this would let its links point at the site's.
+        if (host === config.previewHost)
+            throw new Error(`storefrontPreviewHosts must not be the site's previewHost ("${host}"); list the brand in previewBrands`);
+    }
 }
 const LIST_LIMIT = 200;
 function open(scope) {
@@ -41,7 +46,8 @@ function who(a, scope, fallback = 'Admin') {
     return name && !name.includes('@') ? name.split(/\s+/)[0] : fallback;
 }
 /** Only a link to the site, a listed origin or the request's own preview host reaches the page:
- *  the site's for its own requests (brand null), the brand's for a storefront's. */
+ *  the site's for its own requests (brand null); for a storefront's, `pr-N-<brand>.<previewHost>`
+ *  when the brand is in `previewBrands`, or its own `storefrontPreviewHosts` host. */
 export function safePreviewUrl(url, config, brand = null) {
     if (!url || /[\s\\]/.test(url))
         return null;
@@ -50,6 +56,8 @@ export function safePreviewUrl(url, config, brand = null) {
         return null;
     const origin = m[1];
     if (origin === config.mainOrigin || config.linkOrigins?.includes(origin))
+        return url;
+    if (brand !== null && config.previewBrands?.includes(brand) && previewOf(origin, config)?.brand === brand)
         return url;
     const host = brand === null
         ? config.previewHost
@@ -79,11 +87,11 @@ const timeline = (e, kingId, scope) => ({
     date_created: e.date_created,
     files: e.files
 });
-/** What the store is asked for: a preview always gets its own PR's requests of the site itself
- *  (brand null), whatever `pr` asks; a storefront always gets its own brand's. */
+/** What the store is asked for: a preview always gets its own PR's requests of its own brand
+ *  (null: the site itself), whatever `pr` asks; a storefront always gets its own brand's. */
 function scoped(scope, pr) {
     if (scope.kind === 'preview')
-        return { pr: scope.pr, brand: null };
+        return { pr: scope.pr, brand: scope.brand };
     if (scope.kind === 'storefront')
         return { pr, brand: scope.brand };
     return { pr };

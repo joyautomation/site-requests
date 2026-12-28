@@ -6,7 +6,7 @@
  * first in the site's `sequence`.
  */
 import { isAdminPath, isPackageApi, isRequestsApi, routeIdPath, routePath } from './paths.js';
-import { checkOrigins, previewPattern } from './scope.js';
+import { checkOrigins, previewOf } from './scope.js';
 export const MAX_OTHER_BODY = 1024 * 1024;
 export const PREVIEW_ROBOTS_TAG = 'noindex, nofollow';
 /**
@@ -35,7 +35,7 @@ export function corsOrigin(pathname, headers, config) {
     const origin = headers.get('origin');
     if (!origin || origin === config.mainOrigin || !config.previewHost || !isPackageApi(pathname))
         return null;
-    return previewPattern(config.previewHost).test(origin) ? origin : null;
+    return previewOf(origin, config) ? origin : null;
 }
 export const corsHeaders = (origin) => ({
     'access-control-allow-origin': origin,

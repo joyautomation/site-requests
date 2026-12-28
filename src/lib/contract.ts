@@ -245,6 +245,11 @@ export function runStoreContract(
 			expect(await ids({ brand: 'tww' })).toEqual([b]);
 			expect(await ids({ brand: null })).toEqual([a, c].sort());
 			expect(await ids({ pr: 57, brand: 'tww' })).toEqual([]);
+			// A storefront preview asks for its brand and its PR together (previewBrands).
+			await s.setPreview(b, { pr_number: 57, preview_url: 'https://pr-57-tww.preview.example.com' });
+			expect(await ids({ pr: 57, brand: 'tww' })).toEqual([b]);
+			expect(await ids({ pr: 57, brand: null })).toEqual([a]);
+			expect(await ids({ pr: 58, brand: 'tww' })).toEqual([]);
 			expect(await ids({ limit: 2 })).toHaveLength(2);
 			expect((await s.listRequests({ limit: 1 }))[0].id).toBe((await s.listRequests({}))[0].id);
 			expect(await s.waitingCount()).toBe(1);

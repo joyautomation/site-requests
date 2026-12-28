@@ -34,6 +34,13 @@ a storefront's requests, even with the same PR number: that number is another re
 On the storefront, `RequestButton` takes `listHref` and `RequestDialog` takes `requestHref` and `totalLimit`, so its
 links go to the site and its attachments fit what its proxy carries; `setApiBase` points the calls at its proxy.
 
-Not yet: a storefront's own PR previews have no scope here. A call from a storefront preview host is `other`. Don't
-give a storefront's preview deployment the storefront's token: it runs the PR's own code, and through the token it
-would act on every request of the brand.
+**A storefront's PR previews** can live under the site's own preview host: list the brand in `previewBrands` and
+serve its PR N at `https://pr-N-<brand>.<previewHost>` (brands are `[a-z][a-z0-9]{0,15}`, checked at start-up). That
+origin is same-site with the site, so the preview bar works there as on the site's own previews (the hook answers its
+CORS on the package API only), and its scope is `{ kind: 'preview', pr: N, brand }`: it sees only that brand's request
+for that brand's PR N, never the site's PR N nor another brand's; no filing, no approve. The storefront's page finds
+its PR with `previewOf(origin, { previewHost, previewBrands })` and must check that the `brand` it returns is its
+own (the site's `pr-N` host gives brand null), and a request of that brand may link there
+(`safePreviewUrl`). A preview host of the storefront's own domain (`storefrontPreviewHosts`) gets links only, no scope:
+a call from it is `other`. Never give a storefront's preview deployment the storefront's token: it runs the PR's own
+code, and through the token it would act on every request of the brand.

@@ -70,14 +70,15 @@ export function createStorefrontApi<E extends ApiEvent>(api: StorefrontApiConfig
 		async (event) => {
 			const brand = await api.brandOf(event);
 			// Only a real brand name: never the empty string, which a store might read as "any".
-			if (typeof brand !== 'string' || !BRAND.test(brand)) return fail(401, 'Storefront token refused.');
+			if (typeof brand !== 'string' || !TOKEN_BRAND.test(brand)) return fail(401, 'Storefront token refused.');
 			return { kind: 'storefront', brand };
 		},
 		(event, scope) => (scope.kind === 'storefront' ? auth.admin(event, scope.brand) : Promise.resolve(null))
 	);
 }
 
-const BRAND = /^[a-z0-9-]{1,40}$/;
+/** A storefront token's brand. Looser than a preview brand (scope.ts PREVIEW_BRAND, no `-`): don't merge the two. */
+const TOKEN_BRAND = /^[a-z0-9-]{1,40}$/;
 
 function build<E extends ApiEvent>(
 	{ store, auth, config, isPreview, maxBody }: Omit<ApiConfig<E>, 'auth'> & { auth: Omit<RequestAuth<E>, 'admin'> },
